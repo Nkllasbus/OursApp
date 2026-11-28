@@ -10,24 +10,28 @@ import FirebaseDatabase
 @MainActor
 @Observable
 final class CalStore {
-    var calendars: [OursCalendar] = []
-    var events: [String: [String: CalEvent]] = [:]      // sid → id → Termin
+    var calendars: [OursCalendar] = [] { didSet { invalidate() } }
+    var events: [String: [String: CalEvent]] = [:] { didSet { invalidate() } }     // sid → id → Termin
+    /// Zwischenspeicher: Einträge je Tag (wird bei jeder Änderung geleert, damit Scrollen flüssig bleibt)
+    @ObservationIgnored private var cache: [String: [DayItem]] = [:]
+    var version = 0
+    private func invalidate() { cache = [:]; version &+= 1 }
     var loaded = false
     var hidden: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "cal.hidden") ?? []) {
-        didSet { UserDefaults.standard.set(Array(hidden), forKey: "cal.hidden") }
+        didSet { UserDefaults.standard.set(Array(hidden), forKey: "cal.hidden"); invalidate() }
     }
     var personalSid: String?
 
     // iPhone-Kalender
     var ekAccess = false
-    var ekCalendars: [EKCalendar] = []
+    var ekCalendars: [EKCalendar] = [] { didSet { invalidate() } }
     var ekShown: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "cal.ekShown") ?? []) {
-        didSet { UserDefaults.standard.set(Array(ekShown), forKey: "cal.ekShown") }
+        didSet { UserDefaults.standard.set(Array(ekShown), forKey: "cal.ekShown"); invalidate() }
     }
     var exportOn: Bool = UserDefaults.standard.bool(forKey: "cal.export") {
         didSet { UserDefaults.standard.set(exportOn, forKey: "cal.export"); scheduleSync() }
     }
-    var ekVersion = 0
+    var ekVersion = 0 { didSet { invalidate() } }
     let ek = EKEventStore()
 
     private(set) var uid = ""
@@ -107,7 +111,17 @@ final class CalStore {
         calendars.filter { !hidden.contains($0.sid) }.flatMap { events[$0.sid].map { Array($0.values) } ?? [] }
     }
 
+    func count(on di: String) -> Int { items(on: di).count }
+
     func items(on di: String) -> [DayItem] {
+        _ = version
+        if let c = cache[di] { return c }
+        let r = computeItems(on: di)
+        cache[di] = r
+        return r
+    }
+
+    private func computeItems(on di: String) -> [DayItem] {
         var out: [DayItem] = []
         for e in visibleEvents where e.occurs(on: di) {
             let st = e.occurrenceStart(touching: di)

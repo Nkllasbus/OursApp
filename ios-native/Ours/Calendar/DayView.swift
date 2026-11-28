@@ -202,23 +202,59 @@ struct EventBlock: View {
     }
 }
 
-/// Wochenleiste über der Tagesansicht
+/// Wochenleiste über der Tagesansicht – lässt sich wie im iPhone wochenweise wischen
 struct WeekStrip: View {
     @Binding var day: String
+    @State private var page: Int? = 0
+    @State private var anchor = Date()
+
+    private func monday(of d: Date) -> Date {
+        Calendar.current.date(byAdding: .day, value: -((Calendar.current.component(.weekday, from: d) + 5) % 7), to: Calendar.current.startOfDay(for: d))!
+    }
+    private func weekOffset(_ di: String) -> Int {
+        Int((monday(of: Gym.date(di)).timeIntervalSince(monday(of: anchor)) / 86400 / 7).rounded())
+    }
 
     var body: some View {
-        let d = Gym.date(day.isEmpty ? Gym.iso(Date()) : day)
-        let wd = (Calendar.current.component(.weekday, from: d) + 5) % 7
-        let mon = Calendar.current.date(byAdding: .day, value: -wd, to: d)!
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(-260...260, id: \.self) { off in
+                    week(Calendar.current.date(byAdding: .day, value: off * 7, to: monday(of: anchor))!)
+                        .containerRelativeFrame(.horizontal)
+                        .id(off)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $page)
+        .scrollIndicators(.hidden)
+        .frame(height: 62)
+        .background(.bar)
+        .onAppear { anchor = Gym.date(day.isEmpty ? Gym.iso(Date()) : day); page = 0 }
+        .onChange(of: page) { _, p in
+            // gewischt: gleichen Wochentag in der neuen Woche wählen
+            guard let p, p != weekOffset(day) else { return }
+            let wd = (Calendar.current.component(.weekday, from: Gym.date(day)) + 5) % 7
+            let m = Calendar.current.date(byAdding: .day, value: p * 7, to: monday(of: anchor))!
+            day = Gym.iso(Calendar.current.date(byAdding: .day, value: wd, to: m)!)
+        }
+        .onChange(of: day) { _, d in
+            let w = weekOffset(d)
+            if w != page { withAnimation(.snappy) { page = w } }
+        }
+    }
+
+    private func week(_ mon: Date) -> some View {
         HStack(spacing: 0) {
             ForEach(0..<7, id: \.self) { i in
                 let x = Calendar.current.date(byAdding: .day, value: i, to: mon)!
                 let di = Gym.iso(x), sel = di == day, today = Calendar.current.isDateInToday(x)
                 Button { day = di } label: {
                     VStack(spacing: 4) {
-                        Text(Gym.dayShort[i].prefix(1)).font(.caption2.weight(.semibold)).foregroundStyle(i >= 5 ? Color.secondary : Color.primary)
+                        Text(Gym.dayShort[i].prefix(1)).font(.system(size: 11, weight: .semibold)).foregroundStyle(i >= 5 ? Color.secondary : Color.primary)
                         Text(x.formatted(.dateTime.day()))
-                            .font(.system(size: 18, weight: sel || today ? .semibold : .regular))
+                            .font(.system(size: 19, weight: sel || today ? .semibold : .regular))
                             .foregroundStyle(sel ? Color.white : (today ? Color(.systemRed) : Color.primary))
                             .frame(width: 34, height: 34)
                             .background(sel ? (today ? Color(.systemRed) : Color.primary) : Color.clear, in: Circle())
@@ -228,8 +264,6 @@ struct WeekStrip: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.vertical, 6)
-        .background(.bar)
-        .animation(.snappy, value: day)
+        .padding(.vertical, 4)
     }
 }
