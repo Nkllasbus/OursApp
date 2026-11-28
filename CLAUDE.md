@@ -52,6 +52,14 @@ Ours ist eine private Web-App für ein Paar bzw. eine WG (Niklas, GitHub `Nkllas
 - KV-Bindung **`PUSH`** (Mitteilungen; VAPID-Schlüssel erzeugt der Worker selbst) und Cron-Trigger `*/15 * * * *`.
 - Apple-Kalender-Abo: Worker liefert `GET /cal/<schlüssel>/<kalender>.ics` (KV: `calu:<uid>`→Schlüssel, `calt:<schlüssel>`→{uid,sid}, `cals:<sid>` gemeinsame Termine je Farbe, `calp:<uid>` private Arten Gym/Dates/Verträge/Reisen). Die Kalender-Seite schickt den Stand mit `cal-publish`, sobald `spaces/<kal>/meta/calFeed` an ist. Je Terminart ein Abo, weil Apple bei Abos nur eine Farbe pro Kalender kennt.
 
+## Swift-App (ios-native/, Stand 28.11.2026)
+- SwiftUI, Firebase-SDK, Build per GitHub Actions → Release `swift-neueste` (Ours-Swift.ipa). Soll die Webseite ersetzen (`budget.html` bleibt als Bank-Weiterleitung `ours://bank`).
+- Gruppen: `groups/<gid>` {name, kind couple|family|flat|friends, color, by, state (Bundesland), members{uid:{role,name,color,birth,kid,code}}, kids{kid:{name,color,birth}}, spaceIds{sid:{type,adults,parents,owner}}}, `groupIndex/<uid>`, `groupInvites/<code>` {gid, role, kid?}.
+  - **Familien-Funktionen nur bei kind = family**: Rollen parent (verwaltet), adult (alles außer `parents`-Bereiche), child (keine Finanzen; unter 12 nur ansehen). Kinderprofile ohne Konto (`kids`), per Einladung mit `kid` mit einem Konto verbunden. Paar/WG/Freunde: alle „adult“ = gleichberechtigt.
+  - Familienkalender: Termin-Felder `who` {personId:true}, `bring`, `fetch`, `priv`; Filter nach Person; Feiertage lokal, Schulferien von openholidaysapi.org.
+- Offline: Firebase-Persistenz + `keepSynced`; lesen mit `DatabaseQuery.cached()` statt `getData()`; schreiben mit `put/merge/drop` (nicht awaiten). Banner `OfflineBanner`.
+- Mitteilungen lokal (`Notifier`): Training, Essen, Kalender, Bringen/Abholen, Budget 80/100 %, Pausentimer.
+
 ## Testen
 Seiten lokal mit `python3 -m http.server` ausliefern und mit Playwright (Chromium ist vorinstalliert) testen. Vor jedem Push die betroffenen Abläufe durchklicken.
 - `entwicklung/test/firebase-attrappe.js`: Firebase-Attrappe mit angemeldetem Nutzer „Niklas“ (uid `u1`), Startdaten über `window.__SEED`.
