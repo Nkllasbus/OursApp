@@ -164,6 +164,7 @@ struct BankConnectSheet: View {
     @State private var errorText: String?
     @State private var result: BudgetStore.BankResult?
     @State private var picked: Set<String> = []
+    @State private var chosenLogo: String?
 
     var body: some View {
         NavigationStack {
@@ -224,7 +225,8 @@ struct BankConnectSheet: View {
                         Button("Übernehmen") {
                             let p = picked
                             dismiss()
-                            Task { await store.savePicked(r, picked: p) }
+                            let l = chosenLogo
+                            Task { await store.savePicked(r, picked: p, logo: l) }
                         }
                         .disabled(picked.isEmpty)
                     }
@@ -243,7 +245,7 @@ struct BankConnectSheet: View {
     }
 
     private func connect(_ b: BudgetStore.BankOption) {
-        busy = b.name; errorText = nil
+        busy = b.name; errorText = nil; chosenLogo = b.logo
         Task {
             defer { busy = nil }
             do {

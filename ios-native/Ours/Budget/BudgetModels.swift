@@ -13,6 +13,9 @@ struct BankAccount: Identifiable, Hashable {
     var session: String?
     var ebUid: String?
     var iban: String?
+    var logo: String?
+    var atype: String?
+    var product: String?
 
     var subtitle: String { bank ?? (kind == "depot" ? "Depot" : src == "csv" ? "CSV-Import" : "Manuell") }
     var isPayPal: Bool { "\(bank ?? "") \(name)".lowercased().contains("paypal") }
@@ -23,8 +26,35 @@ struct BankAccount: Identifiable, Hashable {
         return BankAccount(id: id, name: v["name"] as? String ?? "Konto", bank: v["bank"] as? String, src: v["src"] as? String,
                            kind: v["kind"] as? String, balance: v["balance"] == nil ? nil : Int(DB.num(v["balance"])),
                            syncAt: DB.num(v["syncAt"]), session: v["session"] as? String, ebUid: v["ebUid"] as? String,
-                           iban: v["iban"] as? String)
+                           iban: v["iban"] as? String, logo: v["logo"] as? String, atype: v["atype"] as? String, product: v["product"] as? String)
     }
+}
+
+/// Kontoart für Sortierung und Gruppen
+enum AccountType: String, CaseIterable, Identifiable {
+    case giro, tagesgeld, wallet, spar, depot
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .giro: "Girokonto"
+        case .tagesgeld: "Tagesgeld"
+        case .wallet: "PayPal & Co."
+        case .spar: "Sparkonto"
+        case .depot: "Depot"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .giro: "building.columns.fill"
+        case .tagesgeld: "eurosign.circle.fill"
+        case .wallet: "creditcard.fill"
+        case .spar: "banknote.fill"
+        case .depot: "chart.line.uptrend.xyaxis"
+        }
+    }
+    var rank: Int { AccountType.allCases.firstIndex(of: self) ?? 0 }
+    /// Sparkonten und Depots stehen getrennt unten
+    var isSaving: Bool { self == .spar || self == .depot }
 }
 
 /// Umsatz (fin/tx/<id>) oder manuelle Ausgabe (spaces/<budget>/expenses)

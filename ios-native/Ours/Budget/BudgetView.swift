@@ -93,7 +93,7 @@ struct BudgetHomeView: View {
     @Binding var openTx: Transaction?
 
     var body: some View {
-        let accs = store.accounts.values.sorted { ($0.balance ?? 0) > ($1.balance ?? 0) }
+        let accs = store.sortedAccounts
         let total = accs.reduce(0) { $0 + ($1.balance ?? 0) }
         VStack(spacing: 16) {
             ForEach(Array(store.eb.keys), id: \.self) { k in
@@ -114,24 +114,16 @@ struct BudgetHomeView: View {
                 }
                 Text(Money.text(total)).font(.system(size: 38, weight: .bold)).foregroundStyle(total < 0 ? BudgetCats.red : Color.primary)
                 Text("\(store.rawTx.count) Umsätze · neuester vom \(store.newestText)").font(.caption).foregroundStyle(.secondary)
-                ForEach(accs) { a in
-                    NavigationLink(value: TxFilter(account: a.id)) {
-                        HStack(spacing: 12) {
-                            Image(systemName: a.kind == "depot" ? "chart.line.uptrend.xyaxis" : "building.columns.fill")
-                                .foregroundStyle(.white).frame(width: 38, height: 38)
-                                .background(a.isPayPal ? Color(hex: 0x5A82BF) : BudgetCats.green, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(a.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                                Text(a.subtitle).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(a.balance.map { Money.text($0) } ?? "–").font(.body.weight(.semibold).monospacedDigit())
-                                .foregroundStyle((a.balance ?? 0) < 0 ? BudgetCats.red : Color.primary)
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                        }
-                        .padding(.vertical, 4)
+                let main = accs.filter { !store.type($0).isSaving }, saving = accs.filter { store.type($0).isSaving }
+                ForEach(main) { a in AccountRow(store: store, account: a) }
+                if !saving.isEmpty {
+                    HStack {
+                        Text("SPAREN & ANLEGEN").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Spacer()
+                        Text(Money.text(saving.reduce(0) { $0 + ($1.balance ?? 0) })).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
+                    .padding(.top, 6)
+                    ForEach(saving) { a in AccountRow(store: store, account: a) }
                 }
                 if accs.isEmpty {
                     Text("Noch kein Konto. Verbinde deine Bank oder importiere eine CSV-Datei auf der Webseite.")
@@ -480,5 +472,63 @@ struct TxSheet: View {
         case "topup": return "Das ist Geld von deinem Bankkonto auf PayPal, keine Einnahme."
         default: return "Das ist eine Auszahlung zwischen PayPal und deinem Bankkonto."
         }
+    }
+}
+
+/// Konto mit Logo der Bank; gedrückt halten ändert die Kontoart
+struct AccountRow: View {
+    let store: BudgetStore
+    let account: BankAccount
+
+    var body: some View {
+        let t = store.type(account)
+        NavigationLink(value: TxFilter(account: account.id)) {
+            HStack(spacing: 12) {
+                AccountLogo(store: store, account: account)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(account.name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                    Text("\(account.bank ?? account.subtitle) · \(t.label)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                Text(account.balance.map { Money.text($0) } ?? "–").font(.body.weight(.semibold).monospacedDigit())
+                    .foregroundStyle((account.balance ?? 0) < 0 ? BudgetCats.red : Color.primary)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Picker("Kontoart", selection: Binding(get: { t }, set: { store.setType(account, $0) })) {
+                ForEach(AccountType.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) }
+            }
+        }
+    }
+}
+
+struct AccountLogo: View {
+    let store: BudgetStore
+    let account: BankAccount
+    var size: CGFloat = 38
+
+    var body: some View {
+        let t = store.type(account)
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).fill(Color.white)
+            if let url = store.logoURL(account) {
+                AsyncImage(url: url) { img in
+                    img.resizable().scaledToFit().padding(size * 0.14)
+                } placeholder: { fallback(t) }
+            } else {
+                fallback(t)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).stroke(Color.black.opacity(0.08), lineWidth: 0.5))
+    }
+
+    private func fallback(_ t: AccountType) -> some View {
+        Image(systemName: t.symbol).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(.white)
+            .frame(width: size, height: size).background(BudgetCats.green)
     }
 }

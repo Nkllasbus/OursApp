@@ -30,6 +30,8 @@ final class BudgetStore {
     var customCats: [String] = []
     var lastSyncAt: Double = 0
     var syncing = false
+    /// Bankname → Logo (aus der Bankenliste von Enable Banking, auf dem Gerät gespeichert)
+    var logos: [String: String] = (UserDefaults.standard.dictionary(forKey: "bank.logos") as? [String: String]) ?? [:]
     var message: String?
 
     // Abgeleitet (nach jeder Änderung neu berechnet)
@@ -60,6 +62,7 @@ final class BudgetStore {
             Task { @MainActor in self?.applyFin(v) }
         }, withCancel: { [weak self] _ in Task { @MainActor in self?.loaded = true } })
         handles.append((f, h))
+        Task { await loadLogos() }
         // manuelle Ausgaben und eigene Kategorien liegen im gemeinsamen Budget-Bereich
         if let sid = (try? await db.child("users/\(uid)/spaces/budget").getData())?.value as? String {
             budgetSid = sid
@@ -774,7 +777,69 @@ final class BudgetStore {
         return BankResult(session: session, ticket: ticket, bank: d["bank"] as? String ?? "", validUntil: d["validUntil"] as? String, accounts: accs)
     }
 
-    func savePicked(_ r: BankResult, picked: Set<String>) async {
+    // MARK: Logos und Kontoarten
+
+    private func loadLogos() async {
+        let last = UserDefaults.standard.double(forKey: "bank.logos.at")
+        if !logos.isEmpty && Date().timeIntervalSince1970 - last < 7 * 86400 { return }
+        guard let list = try? await banks() else { return }
+        var m: [String: String] = [:]
+        for b in list { if let l = b.logo, !l.isEmpty { m[b.name] = l } }
+        guard !m.isEmpty else { return }
+        logos = m
+        UserDefaults.standard.set(m, forKey: "bank.logos")
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "bank.logos.at")
+    }
+
+    /// bekannte Anbieter (z. B. PayPal, Trade Republic als CSV) → Internetadresse für das Symbol
+    private static let domains: [(String, String)] = [
+        ("paypal", "paypal.com"), ("trade republic", "traderepublic.com"), ("scalable", "scalable.capital"), ("n26", "n26.com"),
+        ("revolut", "revolut.com"), ("comdirect", "comdirect.de"), ("consors", "consorsbank.de"), ("dkb", "dkb.de"), ("ing", "ing.de"),
+        ("sparkasse", "sparkasse.de"), ("volksbank", "vr.de"), ("raiffeisen", "vr.de"), ("commerzbank", "commerzbank.de"),
+        ("postbank", "postbank.de"), ("deutsche bank", "deutsche-bank.de"), ("c24", "c24.de"), ("bunq", "bunq.com"),
+        ("american express", "americanexpress.com"), ("amex", "americanexpress.com"), ("klarna", "klarna.com"), ("vivid", "vivid.money"),
+        ("trading 212", "trading212.com"), ("smartbroker", "smartbrokerplus.de"), ("flatex", "flatex.de"), ("barclays", "barclays.de"),
+    ]
+
+    func logoURL(_ a: BankAccount) -> URL? {
+        if let l = a.logo, let u = URL(string: l) { return u }
+        let bank = a.bank ?? ""
+        if !bank.isEmpty {
+            if let l = logos[bank], let u = URL(string: l) { return u }
+            let lb = bank.lowercased()
+            if let hit = logos.first(where: { $0.key.lowercased() == lb || lb.contains($0.key.lowercased()) || $0.key.lowercased().contains(lb) }),
+               let u = URL(string: hit.value) { return u }
+        }
+        let text = "\(bank) \(a.name)".lowercased()
+        if let d = Self.domains.first(where: { text.range(of: "\\b" + $0.0 + "\\b", options: .regularExpression) != nil }) {
+            return URL(string: "https://www.google.com/s2/favicons?sz=128&domain=\(d.1)")
+        }
+        return nil
+    }
+
+    /// Kontoart: von dir festgelegt, sonst aus Name, Produkt und Bank erraten
+    func type(_ a: BankAccount) -> AccountType {
+        if let t = a.atype.flatMap(AccountType.init(rawValue:)) { return t }
+        let s = "\(a.name) \(a.product ?? "") \(a.bank ?? "")".lowercased()
+        if a.kind == "depot" || s.contains("depot") || s.contains("wertpapier") || s.contains("broker") { return .depot }
+        if s.contains("tagesgeld") || s.contains("cash") || s.contains("verrechnung") { return .tagesgeld }
+        if s.contains("trade republic") || s.contains("scalable") || s.contains("trading 212") { return .depot }
+        if s.contains("festgeld") || s.contains("spar") { return .spar }
+        if a.isPayPal || s.contains("klarna") || s.contains("revolut") || s.contains("vivid") { return .wallet }
+        return .giro
+    }
+
+    /// Girokonten oben, dann Tagesgeld, PayPal & Co., Sparkonten und Depots unten
+    var sortedAccounts: [BankAccount] {
+        accounts.values.sorted { (type($0).rank, -($0.balance ?? 0)) < (type($1).rank, -($1.balance ?? 0)) }
+    }
+
+    func setType(_ a: BankAccount, _ t: AccountType) {
+        accounts[a.id]?.atype = t.rawValue
+        fin.child("accounts/\(a.id)").merge(["atype": t.rawValue, "kind": t == .depot ? "depot" : (a.kind == "cash" ? "cash" : "bank")])
+    }
+
+    func savePicked(_ r: BankResult, picked: Set<String>, logo: String? = nil) async {
         let sk = safeKey(r.session)
         var s: [String: Any] = ["session": r.session, "ticket": r.ticket, "bank": r.bank, "accounts": Array(picked), "at": DB.nowMs]
         if let v = r.validUntil { s["validUntil"] = v }
@@ -787,6 +852,9 @@ final class BudgetStore {
             var acc: [String: Any] = ["name": existing?.name ?? (a.name.isEmpty ? (r.bank.isEmpty ? "Konto" : r.bank) : a.name), "bank": r.bank,
                                       "src": "eb", "kind": "bank", "session": sk, "ebUid": a.uid]
             if let iban = a.iban { acc["iban"] = iban }
+            if let logo = logo ?? existing?.logo { acc["logo"] = logo }
+            if let p = a.product, !p.isEmpty { acc["product"] = p }
+            if let t = existing?.atype { acc["atype"] = t }
             if let b = existing?.balance { acc["balance"] = b }
             if let t = existing?.syncAt, t > 0 { acc["syncAt"] = t }
             _ = try? await fin.child("accounts/\(id)").setValue(acc)
