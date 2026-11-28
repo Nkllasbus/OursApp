@@ -516,7 +516,7 @@ struct AccountLogo: View {
             RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).fill(Color.white)
             if let url = store.logoURL(account) {
                 AsyncImage(url: url) { img in
-                    img.resizable().scaledToFit().padding(size * 0.14)
+                    img.resizable().interpolation(.high).scaledToFit().padding(size * 0.08)
                 } placeholder: { fallback(t) }
             } else {
                 fallback(t)

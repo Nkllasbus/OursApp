@@ -799,20 +799,25 @@ final class BudgetStore {
         ("postbank", "postbank.de"), ("deutsche bank", "deutsche-bank.de"), ("c24", "c24.de"), ("bunq", "bunq.com"),
         ("american express", "americanexpress.com"), ("amex", "americanexpress.com"), ("klarna", "klarna.com"), ("vivid", "vivid.money"),
         ("trading 212", "trading212.com"), ("smartbroker", "smartbrokerplus.de"), ("flatex", "flatex.de"), ("barclays", "barclays.de"),
+        ("hypovereinsbank", "hypovereinsbank.de"), ("unicredit", "hypovereinsbank.de"), ("targobank", "targobank.de"), ("santander", "santander.de"),
+        ("sparda", "sparda.de"), ("psd bank", "psd-bank.de"), ("1822direkt", "1822direkt.de"), ("norisbank", "norisbank.de"),
+        ("tomorrow", "tomorrow.one"), ("openbank", "openbank.de"), ("hanseatic", "hanseaticbank.de"), ("advanzia", "advanzia.com"),
     ]
 
+    /// Nur die Bildmarke (z. B. rotes „S“ der Sparkasse, „P“ von PayPal) – wie das App-Symbol der Anbieter, ohne Schriftzug
     func logoURL(_ a: BankAccount) -> URL? {
-        if let l = a.logo, let u = URL(string: l) { return u }
         let bank = a.bank ?? ""
+        let text = "\(bank) \(a.name)".lowercased()
+        if let d = Self.domains.first(where: { text.range(of: "\\b" + $0.0 + "\\b", options: .regularExpression) != nil }) {
+            return URL(string: "https://www.google.com/s2/favicons?sz=256&domain=\(d.1)")
+        }
+        // unbekannte Bank: Logo aus der Bankenliste (kann einen Schriftzug enthalten)
+        if let l = a.logo, let u = URL(string: l) { return u }
         if !bank.isEmpty {
             if let l = logos[bank], let u = URL(string: l) { return u }
             let lb = bank.lowercased()
             if let hit = logos.first(where: { $0.key.lowercased() == lb || lb.contains($0.key.lowercased()) || $0.key.lowercased().contains(lb) }),
                let u = URL(string: hit.value) { return u }
-        }
-        let text = "\(bank) \(a.name)".lowercased()
-        if let d = Self.domains.first(where: { text.range(of: "\\b" + $0.0 + "\\b", options: .regularExpression) != nil }) {
-            return URL(string: "https://www.google.com/s2/favicons?sz=128&domain=\(d.1)")
         }
         return nil
     }
