@@ -3,7 +3,7 @@ import SwiftUI
 /// „Du“: Profil und Einstellungen wie in der Einstellungen-App
 /// Ziele im Reiter „Du“ – alle Links laufen über diese Liste (keine gemischten Link-Arten, sonst springt SwiftUI zurück)
 enum MeRoute: Hashable {
-    case profile, groups, group(String), soon(String)
+    case profile, groups, group(String), notifications, soon(String)
 }
 
 struct MeView: View {
@@ -45,7 +45,17 @@ struct MeView: View {
 
                 Section("Allgemein") {
                     row("Freunde", symbol: "person.2.fill", color: .blue)
-                    row("Mitteilungen", symbol: "bell.badge.fill", color: .red)
+                    NavigationLink(value: MeRoute.notifications) {
+                        Label {
+                            Text("Mitteilungen")
+                        } icon: {
+                            Image(systemName: "bell.badge.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 29, height: 29)
+                                .background(Color.red, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        }
+                    }
                     row("Datenschutz", symbol: "hand.raised.fill", color: .gray)
                 }
 
@@ -60,6 +70,7 @@ struct MeView: View {
                 case .profile: ProfileEditView()
                 case .groups: GroupsView()
                 case .group(let id): GroupDetailView(gid: id)
+                case .notifications: NotifySettingsView()
                 case .soon(let title): ComingSoonView(title: title, symbol: "hammer", color: .accentColor, text: "Kommt in einer der nächsten Versionen.")
                 }
             }

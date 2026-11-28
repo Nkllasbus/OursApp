@@ -40,11 +40,15 @@ final class GymStore {
         base.keepSynced(true)
         observe(base.child("exercises")) { s, v in s.exercises = Dictionary(uniqueKeysWithValues: DB.dict(v).compactMap { k, x in Exercise.parse(k, x).map { (k, $0) } }) }
         observe(base.child("templates")) { s, v in s.templates = Dictionary(uniqueKeysWithValues: DB.dict(v).compactMap { k, x in WorkoutTemplate.parse(k, x).map { (k, $0) } }) }
-        observe(base.child("workouts")) { s, v in s.plan = Dictionary(uniqueKeysWithValues: DB.dict(v).compactMap { k, x in PlanEntry.parse(k, x).map { (k, $0) } }) }
+        observe(base.child("workouts")) { s, v in
+            s.plan = Dictionary(uniqueKeysWithValues: DB.dict(v).compactMap { k, x in PlanEntry.parse(k, x).map { (k, $0) } })
+            s.scheduleReminders()
+        }
         observe(base.child("sessions")) { s, v in
             s.sessions = Dictionary(uniqueKeysWithValues: DB.dict(v).compactMap { k, x in TrainingSession.parse(k, x).map { (k, $0) } })
             s.loaded = true
             UIApplication.shared.isIdleTimerDisabled = s.activeSession != nil
+            s.scheduleReminders()
         }
     }
 
@@ -216,10 +220,18 @@ final class GymStore {
         ref("sessions/\(s.id)/feel")?.put(feel)
     }
 
+    /// Trainings-Erinnerungen aus dem Plan (erledigte nicht)
+    func scheduleReminders() {
+        guard loaded else { return }
+        let done = Set(mySessions.map { "\($0.date)|\($0.plan ?? $0.tpl)" })
+        Notifier.scheduleGym(plan: Array(plan.values), templates: templates, done: done)
+    }
+
     // MARK: Pausentimer mit iPhone-Mitteilung
 
     func startRest() {
         restEnd = Date().addingTimeInterval(TimeInterval(restSeconds))
+        guard Notifier.restOn else { return }
         let c = UNMutableNotificationContent()
         c.title = "Pause vorbei"
         c.body = "Weiter mit dem nächsten Satz 💪"

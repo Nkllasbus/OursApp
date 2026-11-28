@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Gym: Plan · Workouts · Verlauf
+/// Gym: Plan · Essen · Workouts · Verlauf
 struct GymView: View {
     @Environment(Session.self) private var session
     @State private var store = GymStore()
-    enum Tab: String, CaseIterable { case plan = "Plan", workouts = "Workouts", history = "Verlauf" }
+    @State private var food = FoodStore()
+    enum Tab: String, CaseIterable { case plan = "Plan", food = "Essen", workouts = "Workouts", history = "Verlauf" }
     @State private var tab: Tab = .plan
     @State private var showTraining = false
     @State private var creating = false
@@ -37,6 +38,7 @@ struct GymView: View {
                         .pickerStyle(.segmented)
                         switch tab {
                         case .plan: GymPlanView(store: store, onStart: { showTraining = true })
+                        case .food: FoodDayView(food: food, gym: store)
                         case .workouts: GymWorkoutsView(store: store)
                         case .history: GymHistoryView(store: store)
                         }
@@ -50,7 +52,12 @@ struct GymView: View {
         }
         .navigationTitle("Gym")
         .tint(OursPage.gym.color)
-        .task { if let uid = session.uid { await store.start(uid: uid) } }
+        .task {
+            if let uid = session.uid {
+                await store.start(uid: uid)
+                await food.start(uid: uid)
+            }
+        }
         .fullScreenCover(isPresented: $showTraining) {
             TrainingView(store: store)
         }
@@ -164,6 +171,8 @@ struct GymPlanView: View {
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)
                 .disabled(store.templateList.isEmpty)
             }
+
+            MuscleCard(store: store, days: days, thisWeek: weekOffset == 0)
 
             // Frei trainieren
             if store.activeSession == nil && !store.templateList.isEmpty {

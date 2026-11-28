@@ -342,7 +342,7 @@ final class CalStore {
         center.removePendingNotificationRequests(withIdentifiers: old)
         var ids: [String] = []
         defer { UserDefaults.standard.set(ids, forKey: "cal.notifIDs") }
-        if exportOn && ekAccess { return }
+        if (exportOn && ekAccess) || !Notifier.calOn { return }
         var n = 0
         let today = Calendar.current.startOfDay(for: Date())
         for k in 0..<14 {

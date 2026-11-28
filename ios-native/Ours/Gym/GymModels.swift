@@ -166,6 +166,7 @@ struct TrainingSession: Identifiable, Hashable {
     var ex: [String]?
     var vol: Double
     var feel: String?
+    var kcal: Double = 0
 
     var isActive: Bool { end == nil }
 
@@ -203,7 +204,7 @@ struct TrainingSession: Identifiable, Hashable {
         return TrainingSession(id: id, tpl: v["tpl"] as? String ?? "", plan: v["plan"] as? String,
                                date: v["date"] as? String ?? "", start: DB.num(v["start"]), end: endV > 0 ? endV : nil,
                                dur: DB.num(v["dur"]), by: by, v2: v2, sets: sets, extra: extra,
-                               ex: v["ex"] == nil ? nil : Gym.stringList(v["ex"]), vol: DB.num(v["vol"]), feel: v["feel"] as? String)
+                               ex: v["ex"] == nil ? nil : Gym.stringList(v["ex"]), vol: DB.num(v["vol"]), feel: v["feel"] as? String, kcal: DB.num(v["kcal"]))
     }
 }
 

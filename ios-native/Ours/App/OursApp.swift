@@ -1,6 +1,7 @@
 import SwiftUI
 import FirebaseCore
 import FirebaseDatabase
+import UserNotifications
 
 @main
 struct OursApp: App {
@@ -14,6 +15,7 @@ struct OursApp: App {
             Database.database().isPersistenceEnabled = true
         }
         _session = State(initialValue: Session())
+        UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
     }
 
     var body: some Scene {

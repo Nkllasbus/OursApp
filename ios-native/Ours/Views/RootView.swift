@@ -10,6 +10,7 @@ struct RootView: View {
     @State private var showJoin = false
     @State private var showPages = false
     @State private var homePath = NavigationPath()
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         // „Seiten“ wechselt nicht den Reiter, sondern öffnet das Popup
@@ -41,7 +42,15 @@ struct RootView: View {
         .sensoryFeedback(.selection, trigger: tab)
         .environment(groups)
         .task(id: session.uid) {
-            if let uid = session.uid { groups.start(uid: uid, name: session.name) }
+            if let uid = session.uid {
+                groups.start(uid: uid, name: session.name)
+                if await Notifier.status() == .notDetermined { _ = await Notifier.requestAuth() }
+                await Notifier.refreshAll(uid: uid)
+            }
+        }
+        // Erinnerungen beim Zurückkehren in die App neu planen (Plan oder Essen könnten sich woanders geändert haben)
+        .onChange(of: phase) { _, p in
+            if p == .active, let uid = session.uid { Task { await Notifier.refreshAll(uid: uid) } }
         }
         .onChange(of: session.name) { groups.setName(session.name) }
         // Einladungslink ours://join/CODE

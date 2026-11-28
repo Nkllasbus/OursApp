@@ -1,0 +1,135 @@
+import SwiftUI
+import UserNotifications
+
+/// Du → Mitteilungen
+struct NotifySettingsView: View {
+    @Environment(Session.self) private var session
+    @Environment(\.scenePhase) private var phase
+    @State private var status: UNAuthorizationStatus = .notDetermined
+    @AppStorage("notify.gym") private var gym = true
+    @AppStorage("notify.gymMin") private var gymMin = 60
+    @AppStorage("notify.food") private var food = false
+    @AppStorage("notify.food.breakfast.on") private var fBreak = false
+    @AppStorage("notify.food.lunch.on") private var fLunch = true
+    @AppStorage("notify.food.dinner.on") private var fDinner = true
+    @AppStorage("notify.food.breakfast") private var tBreak = "08:30"
+    @AppStorage("notify.food.lunch") private var tLunch = "13:00"
+    @AppStorage("notify.food.dinner") private var tDinner = "19:30"
+    @AppStorage("notify.cal") private var cal = true
+    @AppStorage("notify.rest") private var rest = true
+    @State private var pending = 0
+    @State private var sent = false
+
+    var body: some View {
+        List {
+            Section {
+                HStack(spacing: 14) {
+                    Image(systemName: status == .authorized ? "bell.badge.fill" : "bell.slash.fill")
+                        .font(.title2).foregroundStyle(.white)
+                        .frame(width: 48, height: 48)
+                        .background(status == .authorized ? Color.red : Color.gray, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(status == .authorized ? "Mitteilungen sind an" : status == .denied ? "Mitteilungen sind aus" : "Mitteilungen erlauben")
+                            .font(.headline)
+                        Text(status == .authorized ? "\(pending) geplant für die nächsten Tage" : status == .denied ? "In den iPhone-Einstellungen für Ours einschalten." : "Damit Ours dich an Training, Termine und Essen erinnern kann.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+                if status == .notDetermined {
+                    Button("Erlauben") { Task { _ = await Notifier.requestAuth(); await refresh() } }
+                } else if status == .denied {
+                    Button("iPhone-Einstellungen öffnen") {
+                        if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) }
+                    }
+                } else {
+                    Button(sent ? "Kommt gleich …" : "Test-Mitteilung senden") { Notifier.test(); sent = true }
+                        .disabled(sent)
+                }
+            }
+
+            Section {
+                Toggle(isOn: $gym) { label("Training", "dumbbell.fill", OursPage.gym.color) }
+                if gym {
+                    Picker("Erinnern", selection: $gymMin) {
+                        Text("Zur Startzeit").tag(0); Text("15 Min. vorher").tag(15); Text("30 Min. vorher").tag(30)
+                        Text("1 Std. vorher").tag(60); Text("2 Std. vorher").tag(120)
+                    }
+                }
+            } footer: {
+                Text("Für Workouts in deinem Wochenplan. Workouts ohne Uhrzeit um 9 Uhr. Eigene Hinweise im Workout gehen vor. Erledigte Trainings werden nicht mehr gemeldet.")
+            }
+
+            Section {
+                Toggle(isOn: $food) { label("Essen eintragen", "fork.knife", .orange) }
+                if food {
+                    slotRow("Frühstück", $fBreak, $tBreak)
+                    slotRow("Mittagessen", $fLunch, $tLunch)
+                    slotRow("Abendessen", $fDinner, $tDinner)
+                }
+            } footer: {
+                Text("Nur wenn für die Mahlzeit noch nichts eingetragen ist.")
+            }
+
+            Section {
+                Toggle(isOn: $cal) { label("Kalender-Hinweise", "calendar", OursPage.calendar.color) }
+                Toggle(isOn: $rest) { label("Pausentimer", "timer", .indigo) }
+            } footer: {
+                Text("Kalender: die Hinweise, die du bei Terminen einstellst. Stehen deine Termine im iPhone-Kalender, meldet der sich selbst. Pausentimer: wenn die Satzpause im Training vorbei ist.")
+            }
+        }
+        .navigationTitle("Mitteilungen")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await refresh() }
+        .onChange(of: phase) { _, p in if p == .active { Task { await refresh() } } }
+        .onChange(of: [gym, food, fBreak, fLunch, fDinner, cal, rest]) { _, _ in reschedule() }
+        .onChange(of: [tBreak, tLunch, tDinner]) { _, _ in reschedule() }
+        .onChange(of: gymMin) { _, _ in reschedule() }
+        .sensoryFeedback(.selection, trigger: [gym, food, cal, rest])
+    }
+
+    private func reschedule() {
+        guard let uid = session.uid else { return }
+        Task {
+            if status == .notDetermined { _ = await Notifier.requestAuth() }
+            await Notifier.refreshAll(uid: uid)
+            NotificationCenter.default.post(name: .oursNotifyChanged, object: nil)
+            await refresh()
+        }
+    }
+
+    private func refresh() async {
+        status = await Notifier.status()
+        pending = await UNUserNotificationCenter.current().pendingNotificationRequests().filter { $0.identifier != "test" }.count
+    }
+
+    private func label(_ t: String, _ s: String, _ c: Color) -> some View {
+        Label {
+            Text(t)
+        } icon: {
+            Image(systemName: s).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 29, height: 29).background(c, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+    }
+
+    private func slotRow(_ t: String, _ on: Binding<Bool>, _ time: Binding<String>) -> some View {
+        HStack {
+            Toggle(t, isOn: on)
+            if on.wrappedValue {
+                DatePicker("", selection: Binding(get: {
+                    let p = time.wrappedValue.split(separator: ":").compactMap { Int($0) }
+                    return Calendar.current.date(bySettingHour: p.first ?? 12, minute: p.last ?? 0, second: 0, of: Date()) ?? Date()
+                }, set: { d in
+                    let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+                    time.wrappedValue = String(format: "%02d:%02d", c.hour ?? 12, c.minute ?? 0)
+                }), displayedComponents: .hourAndMinute)
+                .labelsHidden()
+                .fixedSize()
+            }
+        }
+    }
+}
+
+extension Notification.Name {
+    static let oursNotifyChanged = Notification.Name("oursNotifyChanged")
+}
