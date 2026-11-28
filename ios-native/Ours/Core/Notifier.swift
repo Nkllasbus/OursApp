@@ -14,6 +14,7 @@ enum Notifier {
     static var foodOn: Bool { flag("notify.food", false) }
     static var calOn: Bool { flag("notify.cal", true) }
     static var restOn: Bool { flag("notify.rest", true) }
+    static var budgetOn: Bool { flag("notify.budget", true) }
     static func foodTime(_ slot: String) -> (Int, Int) {
         let def = ["breakfast": "08:30", "lunch": "13:00", "dinner": "19:30"][slot] ?? "12:00"
         let s = d.string(forKey: "notify.food.\(slot)") ?? def

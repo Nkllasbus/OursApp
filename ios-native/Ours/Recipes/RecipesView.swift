@@ -205,6 +205,21 @@ struct RecipeDetailView: View {
                 } footer: {
                     if servings != nil && servings != r.servings { Text("Mengen für \(shown) statt \(r.servings) Portionen umgerechnet.") }
                 }
+                if let n = r.nut, n["kcal"] > 0 {
+                    Section {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("\(Int((n["kcal"] * Double(shown)).rounded()))").font(.title.weight(.bold).monospacedDigit())
+                            Text("kcal für \(shown) \(shown == 1 ? "Portion" : "Portionen")").foregroundStyle(.secondary)
+                        }
+                        HStack {
+                            macro("Eiweiß", n["p"]); macro("Kohlenh.", n["c"]); macro("Fett", n["f"]); macro("Ballastst.", n["bs"])
+                        }
+                    } header: { Text("Nährwerte") } footer: {
+                        Text("Pro Portion \(Int(n["kcal"])) kcal.\(r.nutMissing > 0 ? " \(r.nutMissing) \(r.nutMissing == 1 ? "Zutat wird" : "Zutaten werden") noch geschätzt." : "") Geschätzt – Richtwerte.")
+                    }
+                } else if r.nutMissing > 0 {
+                    Section("Nährwerte") { HStack { ProgressView(); Text("Nährwerte werden geschätzt …").foregroundStyle(.secondary) } }
+                }
                 Section("Zubereitung") {
                     ForEach(Array(r.steps.enumerated()), id: \.offset) { i, step in
                         HStack(alignment: .top, spacing: 12) {
@@ -232,9 +247,18 @@ struct RecipeDetailView: View {
             }
             .sensoryFeedback(.selection, trigger: servings)
             .tint(OursPage.recipes.color)
+            .task(id: r.ingredients) { if r.nutMissing > 0 { store.estimate(id) } }
         } else {
             ContentUnavailableView("Rezept nicht gefunden", systemImage: "fork.knife")
         }
+    }
+
+    private func macro(_ l: String, _ v: Double) -> some View {
+        VStack(spacing: 2) {
+            Text("\(Gym.fmtKg(v.rounded())) g").font(.headline.monospacedDigit())
+            Text(l).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 

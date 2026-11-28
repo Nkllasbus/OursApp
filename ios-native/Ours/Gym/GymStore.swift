@@ -13,6 +13,7 @@ final class GymStore {
     var exercises: [String: Exercise] = [:]
     var templates: [String: WorkoutTemplate] = [:]
     var plan: [String: PlanEntry] = [:]
+    @ObservationIgnored var body = BodyInfo()
     var sessions: [String: TrainingSession] = [:]
     /// Pause nach jedem Satz in Sekunden (0 = aus)
     var restSeconds: Int = UserDefaults.standard.object(forKey: "gym.rest") as? Int ?? 90 {
@@ -29,6 +30,10 @@ final class GymStore {
     func start(uid: String) async {
         guard self.uid != uid else { return }
         self.uid = uid
+        db.child("users/\(uid)/body").observe(.value) { [weak self] snap in
+            let v = snap.value
+            Task { @MainActor in self?.body = BodyInfo.parse(v) }
+        }
         let snap = try? await db.child("users/\(uid)/spaces/gym").getData()
         if let s = snap?.value as? String, !s.isEmpty { attach(s) } else { loaded = true }
     }
@@ -198,7 +203,11 @@ final class GymStore {
         sessions[s.id]?.end = end
         sessions[s.id]?.dur = dur
         sessions[s.id]?.vol = vol.rounded()
-        ref("sessions/\(s.id)")?.merge(["end": end, "dur": dur, "vol": vol.rounded()])
+        // verbrannte Kalorien gleich mitspeichern (Essen-Tagebuch, Freunde, Webseite)
+        var done = s; done.end = end; done.dur = dur
+        let kcal = body.trainingKcal(done, ex: exercises(in: s))
+        sessions[s.id]?.kcal = kcal
+        ref("sessions/\(s.id)")?.merge(["end": end, "dur": dur, "vol": vol.rounded(), "kcal": kcal])
         stopRest()
         UIApplication.shared.isIdleTimerDisabled = false
     }

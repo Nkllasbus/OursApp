@@ -43,6 +43,7 @@ struct BudgetView: View {
         .tint(BudgetCats.green)
         .task { if let uid = session.uid { await store.start(uid: uid) } }
         .onChange(of: tab) { UserDefaults.standard.set(tab.rawValue, forKey: "budget.tab") }
+        .onChange(of: store.rawTx.count) { store.checkBudgetAlerts() }
         .sensoryFeedback(.selection, trigger: tab)
         .sheet(item: $openTx) { t in TxSheet(store: store, tx: t) }
         .navigationDestination(for: TxFilter.self) { f in TxListView(store: store, filter: f) }
@@ -98,7 +99,7 @@ struct BudgetHomeView: View {
         VStack(spacing: 16) {
             ForEach(Array(store.eb.keys), id: \.self) { k in
                 if let vu = store.eb[k]?["validUntil"] as? String, let d = ISO8601DateFormatter().date(from: vu), d.timeIntervalSinceNow / 86400 < 14 {
-                    Label("Die Freigabe für \(store.eb[k]?["bank"] as? String ?? "deine Bank") \(d < Date() ? "ist abgelaufen" : "läuft bald ab"). Verbinde sie auf der Webseite neu.",
+                    Label("Die Freigabe für \(store.eb[k]?["bank"] as? String ?? "deine Bank") \(d < Date() ? "ist abgelaufen" : "läuft bald ab"). Verbinde sie über „+“ → Konto verbinden neu.",
                           systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline).foregroundStyle(.orange)
                 }
@@ -126,7 +127,7 @@ struct BudgetHomeView: View {
                     ForEach(saving) { a in AccountRow(store: store, account: a) }
                 }
                 if accs.isEmpty {
-                    Text("Noch kein Konto. Verbinde deine Bank oder importiere eine CSV-Datei auf der Webseite.")
+                    Text("Noch kein Konto. Verbinde deine Bank oder importiere eine CSV-Datei über „+“.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 NavigationLink(value: TxFilter(account: nil)) {

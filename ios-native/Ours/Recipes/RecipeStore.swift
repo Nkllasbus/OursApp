@@ -36,15 +36,19 @@ struct Recipe: Identifiable, Hashable {
     var stars: Int?
     var have: Set<String>
     var createdAt: Double
+    var nut: Nutrients? = nil        // pro Portion
+    var nutMissing = 0               // Zutaten ohne Nährwerte
 
     static func parse(_ id: String, _ raw: Any?) -> Recipe? {
         let v = DB.dict(raw)
         guard !v.isEmpty else { return nil }
         let s = Int(DB.num(v["servings"]))
         let st = Int(DB.num(v["stars"]))
+        let n = RecipeNutrition.perServing(v)
         return Recipe(id: id, title: (v["title"] as? String) ?? "Ohne Namen", cover: v["cover"] as? String, category: v["category"] as? String,
                       servings: s > 0 ? s : 2, ingredients: Gym.stringList(v["ingredients"]), steps: Gym.stringList(v["steps"]),
-                      source: v["source"] as? String, stars: st > 0 ? st : nil, have: Set(DB.dict(v["have"]).keys), createdAt: DB.num(v["createdAt"]))
+                      source: v["source"] as? String, stars: st > 0 ? st : nil, have: Set(DB.dict(v["have"]).keys), createdAt: DB.num(v["createdAt"]),
+                      nut: n?.0, nutMissing: n?.2 ?? 0)
     }
 }
 
@@ -164,6 +168,16 @@ final class RecipeStore {
             db.child("spaces/\(sid)/recipes/\(r.id)").merge(upd)
         }
         recipes[r.id] = r
+        estimate(r.id)
+    }
+
+    /// fehlende Nährwerte der Zutaten im Hintergrund schätzen lassen
+    func estimate(_ id: String) {
+        guard let sid else { return }
+        Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)   // erst speichern lassen
+            await RecipeNutrition.ensure(sid: sid, id: id)
+        }
     }
 
     func setStars(_ r: Recipe, _ s: Int?) {
@@ -205,21 +219,6 @@ final class RecipeStore {
 
     // MARK: Import über den Helfer (Video-Link oder Fotos)
 
-    private func worker(_ body: [String: Any]) async throws -> [String: Any] {
-        var req = URLRequest(url: BudgetStore.worker)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("https://nkllasbus.github.io", forHTTPHeaderField: "Origin")
-        req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        req.timeoutInterval = 120
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
-            throw NSError(domain: "Ours", code: h.statusCode, userInfo: [NSLocalizedDescriptionKey: d["error"] as? String ?? "Der Rezept-Helfer hat nicht geantwortet."])
-        }
-        return d
-    }
-
     private func recipe(from d: [String: Any], cover: String?, source: String?) -> Recipe {
         let list: (Any?) -> [String] = { v in ((v as? [Any]) ?? []).compactMap { $0 as? String }.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.map { String($0.prefix(500)) } }
         let s = Int(DB.num(d["servings"]))
@@ -229,7 +228,7 @@ final class RecipeStore {
     }
 
     func importLink(_ url: String) async throws -> Recipe {
-        let d = try await worker(["url": url])
+        let d = try await Helper.post(["url": url], timeout: 120)
         var cover: String?
         if let c = d["cover"] as? String, c.hasPrefix("data:image/") { cover = await uploadDataURL(c) }
         let src = (d["source"] as? String).flatMap { $0.hasPrefix("https://") ? $0 : nil } ?? url
@@ -240,7 +239,7 @@ final class RecipeStore {
 
     func importPhotos(_ imgs: [UIImage]) async throws -> Recipe {
         let urls = imgs.prefix(4).compactMap { Self.dataURL($0, max: 1600, quality: 0.85) }
-        let d = try await worker(["mode": "photo", "images": urls])
+        let d = try await Helper.post(["mode": "photo", "images": urls], timeout: 120)
         let found = (d["found"] as? Bool) ?? false
         if !found && ((d["ingredients"] as? [Any]) ?? []).isEmpty {
             throw NSError(domain: "Ours", code: 4, userInfo: [NSLocalizedDescriptionKey: "Auf den Fotos war kein Rezept zu erkennen. Fotografier den Text möglichst gerade und scharf."])

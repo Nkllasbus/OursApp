@@ -17,6 +17,7 @@ struct NotifySettingsView: View {
     @AppStorage("notify.food.dinner") private var tDinner = "19:30"
     @AppStorage("notify.cal") private var cal = true
     @AppStorage("notify.rest") private var rest = true
+    @AppStorage("notify.budget") private var budget = true
     @State private var pending = 0
     @State private var sent = false
 
@@ -69,6 +70,12 @@ struct NotifySettingsView: View {
                 }
             } footer: {
                 Text("Nur wenn für die Mahlzeit noch nichts eingetragen ist.")
+            }
+
+            Section {
+                Toggle(isOn: $budget) { label("Budget-Warnungen", "eurosign", OursPage.budget.color) }
+            } footer: {
+                Text("Wenn eine Kategorie 80 % oder 100 % ihres Budgets erreicht – einmal pro Zeitraum.")
             }
 
             Section {

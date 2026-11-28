@@ -263,6 +263,7 @@ struct AddMealSheet: View {
     @State private var busy = false
     @State private var msg: String?
     @State private var manual = false
+    @State private var busyRecipe: String?
 
     init(food: FoodStore, di: String, slot: MealSlot) {
         self.food = food; self.di = di; _slot = State(initialValue: slot)
@@ -305,18 +306,29 @@ struct AddMealSheet: View {
 
     private func recipeRow(_ r: MealRecipe) -> some View {
         Button {
-            food.addRecipe(di: di, slot: slot.rawValue, recipe: r)
-            dismiss()
+            if r.nut == nil || r.part, let rsid = food.recipeSid {
+                busyRecipe = r.id
+                Task {
+                    await RecipeNutrition.ensure(sid: rsid, id: r.id)
+                    let fresh = await food.recipe(r.id) ?? r
+                    food.addRecipe(di: di, slot: slot.rawValue, recipe: fresh)
+                    busyRecipe = nil
+                    dismiss()
+                }
+            } else {
+                food.addRecipe(di: di, slot: slot.rawValue, recipe: r)
+                dismiss()
+            }
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(r.title).foregroundStyle(.primary)
                     Text(r.nut.map { "\(Int($0["kcal"])) kcal · \(Gym.fmtKg($0["p"].rounded())) g Eiweiß pro Portion\(r.part ? " · teils ohne Nährwerte" : "")" }
-                         ?? "Noch keine Nährwerte – öffne das Rezept einmal auf der Webseite.")
+                         ?? "Nährwerte werden beim Eintragen geschätzt.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image(systemName: "plus.circle.fill").foregroundStyle(.tint).font(.title3)
+                if busyRecipe == r.id { ProgressView() } else { Image(systemName: "plus.circle.fill").foregroundStyle(.tint).font(.title3) }
             }
         }
     }

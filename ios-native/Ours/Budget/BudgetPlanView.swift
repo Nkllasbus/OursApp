@@ -77,7 +77,7 @@ struct BudgetPlanView: View {
                         .buttonStyle(PressStyle())
                 }
             }
-            Text("Bei 80 % und 100 % eines Budgets bekommst du eine Mitteilung (über die Webseite eingerichtet).")
+            Text("Bei 80 % und 100 % eines Budgets bekommst du eine Mitteilung (Du → Mitteilungen).")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .sheet(item: Binding(get: { openCat.map { CatRef(id: $0) } }, set: { openCat = $0?.id })) { ref in

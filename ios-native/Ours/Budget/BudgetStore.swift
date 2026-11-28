@@ -1,3 +1,4 @@
+import UserNotifications
 import Foundation
 import Observation
 import FirebaseAuth
@@ -663,6 +664,27 @@ final class BudgetStore {
         if let e = errs.first { message = e }
         else if manual { message = (nNew > 0 ? "\(nNew) neue Umsätze geladen." : "Keine neuen Umsätze.") + info }
         await categorizeNew()
+        checkBudgetAlerts()
+    }
+
+    /// Mitteilung bei 80 % und 100 % eines Budgets – einmal je Kategorie und Zeitraum (direkt auf dem iPhone)
+    func checkBudgetAlerts() {
+        guard Notifier.budgetOn, !budgets.isEmpty else { return }
+        let si = salaryInfo(), spend = periodSpend(si), d = UserDefaults.standard
+        for (c, b) in budgets where b > 0 {
+            let v = spend[c] ?? 0, pc = Double(v) / Double(b)
+            let lv = pc >= 1 ? 100 : pc >= 0.8 ? 80 : 0
+            let key = "budget.alert.\(si.start).\(c)"
+            guard lv > 0, lv > d.integer(forKey: key) else { continue }
+            d.set(lv, forKey: key)
+            let content = UNMutableNotificationContent()
+            content.title = lv == 100 ? "Budget \(c) aufgebraucht" : "Budget \(c) zu 80 % verbraucht"
+            content.body = lv == 100
+                ? "Du hast \(Money.text(v)) von \(Money.text(b)) ausgegeben\(v > b ? " – \(Money.text(v - b)) drüber" : "")."
+                : "Noch \(Money.text(b - v)) übrig für \(si.daysLeft) \(si.daysLeft == 1 ? "Tag" : "Tage")."
+            content.sound = .default; content.threadIdentifier = "budget"
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "budget.\(si.start).\(c).\(lv)", content: content, trigger: nil))
+        }
     }
 
     /// Unbekannte Händler einmal von Claude zuordnen lassen (nur sichere Antworten)

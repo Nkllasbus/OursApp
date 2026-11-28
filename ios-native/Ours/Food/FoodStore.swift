@@ -2,7 +2,7 @@ import SwiftUI
 import FirebaseDatabase
 
 /// Nährwerte (gleiche Schlüssel wie auf der Webseite)
-struct Nutrients: Equatable {
+struct Nutrients: Hashable {
     var v: [String: Double] = [:]
     static let keys = ["kcal", "p", "c", "f", "zu", "bs", "sa", "fs"]
     static let names = ["kcal": "kcal", "p": "Eiweiß", "c": "Kohlenhydrate", "f": "Fett", "zu": "Zucker", "bs": "Ballaststoffe", "sa": "Salz", "fs": "Ges. Fett"]
@@ -139,6 +139,19 @@ struct BodyInfo: Equatable {
         let prot = (kg * (goal == "keep" ? 1.4 : 1.8)).rounded()
         return Calc(bmr: Int(bmr.rounded()), tdee: Int(tdee.rounded()), goal: Int(g.rounded()), prot: Int(prot), bmi: kg / pow(cm / 100, 2))
     }
+    /// Kalorien eines Trainings („korrigierter MET“ wie auf der Webseite): MET × Grundumsatz pro Stunde × Stunden
+    func trainingKcal(_ s: TrainingSession, ex: [Exercise]) -> Double {
+        let min = s.dur / 60
+        guard min > 0 else { return 0 }
+        let met: Double
+        if !ex.isEmpty && Double(ex.filter(\.isCardio).count) >= Double(ex.count) / 2 { met = 7 } else {
+            let sets = ex.reduce(0) { $0 + s.doneSets($1.id).count }, rate = Double(sets) / Swift.max(1, min)
+            met = rate >= 0.4 ? 6 : rate >= 0.25 ? 5 : rate > 0 ? 4 : 5
+        }
+        let perHour = bmr.map { $0 / 24 } ?? (weight ?? 75)
+        return (met * perHour * min / 60).rounded()
+    }
+
     /// Tagesziele (wie dayTargets)
     var targets: Nutrients? {
         guard let c = calc else { return nil }
@@ -170,6 +183,7 @@ final class FoodStore {
     private(set) var bodyLoaded = false
     private(set) var recipes: [MealRecipe] = []
     private(set) var recipesLoaded = false
+    private(set) var recipeSid: String?
     @ObservationIgnored private let db = Database.database().reference()
     @ObservationIgnored private var handles: [(DatabaseQuery, UInt)] = []
 
@@ -203,12 +217,14 @@ final class FoodStore {
             self?.body = BodyInfo.parse(v); self?.bodyLoaded = true
         }
         if let s = try? await db.child("users/\(uid)/spaces/recipes").getData(), let rsid = s.value as? String {
+            recipeSid = rsid
             observe(db.child("spaces/\(rsid)/recipes")) { [weak self] v in
                 self?.recipes = DB.dict(v).compactMap { id, raw in
                     let r = DB.dict(raw)
                     guard let t = r["title"] as? String else { return nil }
-                    let n = Self.recipeNut(r)
-                    return MealRecipe(id: id, title: t, category: r["category"] as? String, nut: n?.0, part: n?.1 ?? false)
+                    let n = RecipeNutrition.perServing(r)
+                    let has = n.map { $0.2 < Gym.stringList(r["ingredients"]).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count } ?? false
+                    return MealRecipe(id: id, title: t, category: r["category"] as? String, nut: has ? n?.0 : nil, part: n?.1 ?? false)
                 }.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
                 self?.recipesLoaded = true
             }
@@ -223,27 +239,6 @@ final class FoodStore {
         handles.append((q, h))
     }
 
-    /// Nährwerte pro Portion aus den Angaben der Rezeptseite (wie recipeNut)
-    static func recipeNut(_ r: [String: Any]) -> (Nutrients, Bool)? {
-        let ing = Gym.stringList(r["ingredients"])
-        let nu = r["nutri"]
-        let sv = Int(DB.num(r["servings"])) > 0 ? Double(Int(DB.num(r["servings"]))) : 2
-        var t = Nutrients(); var have = 0
-        for k in ing.indices {
-            let e: [String: Any]
-            if let arr = nu as? [Any], k < arr.count { e = DB.dict(arr[k]) } else { e = DB.dict(DB.dict(nu)[String(k)]) }
-            if e.isEmpty { continue }
-            have += 1
-            let g = DB.num(e["g"]) / 100
-            for n in Nutrients.keys { t.v[n] = t[n] + g * DB.num(e[n]) }
-        }
-        guard have > 0 else { return nil }
-        var o = Nutrients()
-        for n in Nutrients.keys { o.v[n] = (t[n] / sv * 10).rounded() / 10 }
-        o.v["kcal"] = o["kcal"].rounded()
-        return (o, have < ing.count)
-    }
-
     // MARK: Abfragen
 
     func list(_ di: String, _ slot: MealSlot) -> [MealEntry] { meals[di]?[slot.rawValue] ?? [] }
@@ -252,11 +247,8 @@ final class FoodStore {
 
     /// verbrannte kcal durch abgeschlossene Trainings an dem Tag
     func burned(_ di: String, gym: GymStore) -> Int {
-        let perHour = (body.bmr ?? 1700) / 24
-        return Int(gym.mySessions.filter { $0.end != nil && $0.date == di }.reduce(0.0) { a, s in
-            if s.kcal > 0 { return a + s.kcal }
-            let ex = gym.exercises(in: s), cardio = !ex.isEmpty && Double(ex.filter(\.isCardio).count) >= Double(ex.count) / 2
-            return a + (cardio ? 7 : 5) * perHour * (s.dur / 3600)
+        Int(gym.mySessions.filter { $0.end != nil && $0.date == di }.reduce(0.0) { a, s in
+            a + (s.kcal > 0 ? s.kcal : body.trainingKcal(s, ex: gym.exercises(in: s)))
         }.rounded())
     }
 
@@ -310,6 +302,14 @@ final class FoodStore {
         }
     }
 
+    /// Rezept frisch vom Server (nach dem Schätzen)
+    func recipe(_ id: String) async -> MealRecipe? {
+        guard let rsid = recipeSid, let snap = try? await db.child("spaces/\(rsid)/recipes/\(id)").getData() else { return nil }
+        let r = DB.dict(snap.value)
+        guard let t = r["title"] as? String, let n = RecipeNutrition.perServing(r), n.2 < Gym.stringList(r["ingredients"]).count else { return nil }
+        return MealRecipe(id: id, title: t, category: r["category"] as? String, nut: n.0, part: n.1)
+    }
+
     func addRecipe(di: String, slot: String, recipe r: MealRecipe) {
         let id = RecipeStore.newID()
         var d: [String: Any] = (r.nut ?? Nutrients()).dict
@@ -354,7 +354,7 @@ final class FoodStore {
     // MARK: Helfer (Claude schätzt / liest Etiketten)
 
     func estimate(_ q: String) async throws -> (Double, Nutrients) {
-        let d = try await worker(["mode": "nutrition", "items": [q]])
+        let d = try await Helper.post(["mode": "nutrition", "items": [q]])
         guard let x = (d["items"] as? [Any])?.first.map({ DB.dict($0) }), DB.num(x["grams"]) > 0 else {
             throw NSError(domain: "Ours", code: 0, userInfo: [NSLocalizedDescriptionKey: "Dazu konnte nichts geschätzt werden. Schreib es etwas genauer, z. B. „30 g Cashewkerne“."])
         }
@@ -363,24 +363,9 @@ final class FoodStore {
 
     func readLabel(_ img: UIImage, name: String) async throws -> Nutrients? {
         guard let url = RecipeStore.dataURL(img, max: 1400, quality: 0.85) else { return nil }
-        let d = try await worker(["mode": "label", "image": url, "name": name])
+        let d = try await Helper.post(["mode": "label", "image": url, "name": name])
         guard (d["found"] as? Bool) == true else { return nil }
         return Nutrients.fromAPI(d)
-    }
-
-    private func worker(_ body: [String: Any]) async throws -> [String: Any] {
-        var req = URLRequest(url: BudgetStore.worker)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("https://nkllasbus.github.io", forHTTPHeaderField: "Origin")
-        req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        req.timeoutInterval = 90
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
-            throw NSError(domain: "Ours", code: h.statusCode, userInfo: [NSLocalizedDescriptionKey: d["error"] as? String ?? "Der Helfer hat nicht geantwortet."])
-        }
-        return d
     }
 
     // MARK: Bewertung
