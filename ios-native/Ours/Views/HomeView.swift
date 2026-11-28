@@ -95,6 +95,8 @@ struct PageDestination: View {
             BudgetView()
         case .calendar:
             CalendarView()
+        case .recipes:
+            RecipesView()
         default:
             ComingSoonView(title: page.label, symbol: page.symbol, color: page.color,
                            text: "\(page.label) wird gerade für die App neu gebaut. Bis dahin findest du es auf der Webseite.")
