@@ -33,6 +33,9 @@ targets:
             CFBundleURLSchemes: [ours]
         NSCameraUsageDescription: "Ours braucht die Kamera, um Fotos von Rezepten, Etiketten oder für dein Profilbild aufzunehmen."
         NSPhotoLibraryUsageDescription: "Ours braucht Zugriff auf deine Fotos, damit du Bilder für Rezepte und dein Profil auswählen kannst."
+        NSCalendarsFullAccessUsageDescription: "Ours zeigt Termine aus deinem iPhone-Kalender an und kann deine Ours-Termine in den iPhone-Kalender eintragen."
+        NSCalendarsUsageDescription: "Ours zeigt Termine aus deinem iPhone-Kalender an und kann deine Ours-Termine in den iPhone-Kalender eintragen."
+        NSCalendarsWriteOnlyAccessUsageDescription: "Ours trägt deine Ours-Termine in den iPhone-Kalender ein."
         NSLocationWhenInUseUsageDescription: "Ours nutzt deinen Standort, um Läden in deiner Nähe zu finden."
     settings:
       base:
