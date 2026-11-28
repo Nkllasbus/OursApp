@@ -277,9 +277,14 @@ final class CalStore {
                 ev.startDate = e.startDate(on: e.date)
                 ev.endDate = e.timed ? e.endDate(on: e.date) : Calendar.current.date(byAdding: .day, value: -1, to: e.endDate(on: e.date))!
                 ev.recurrenceRules = e.rep.map { [rule($0)] }
-                ev.alarms = (e.alerts[uid] ?? []).map { m in
-                    e.timed ? EKAlarm(relativeOffset: TimeInterval(-m * 60)) : EKAlarm(relativeOffset: TimeInterval(9 * 3600 - m * 60))
+                let mins: [Int] = e.alerts[uid] ?? []
+                let base: Int = e.timed ? 0 : 9 * 3600
+                var alarms: [EKAlarm] = []
+                for m in mins {
+                    let offset: Int = base - m * 60
+                    alarms.append(EKAlarm(relativeOffset: TimeInterval(offset)))
                 }
+                ev.alarms = alarms
                 try? ek.save(ev, span: .futureEvents, commit: false)
                 if let id = ev.eventIdentifier { map[key] = id }
                 // ausgelassene Tage einer Wiederholung entfernen
