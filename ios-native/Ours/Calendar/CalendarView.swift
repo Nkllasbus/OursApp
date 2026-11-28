@@ -14,6 +14,8 @@ struct CalendarView: View {
     @State private var scrollTarget: String?
     @State private var creating = false
     @State private var yearLevel = false
+    @State private var weekLevel = false
+    @State private var weekFocus = Gym.iso(Date())
     @State private var focusYear = Calendar.current.component(.year, from: Date())
     @Namespace private var ns
 
@@ -38,10 +40,19 @@ struct CalendarView: View {
                     withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { yearLevel = false }
                 }
                 .transition(.scale(scale: 1.6).combined(with: .opacity))
-            } else {
-                MonthScrollView(store: store, scrollTarget: $scrollTarget, ns: ns) {
-                    withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { yearLevel = true }
+            } else if weekLevel {
+                WeekView(store: store, focusDay: weekFocus, ns: ns) {
+                    scrollTarget = String(weekFocus.prefix(7))
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { weekLevel = false }
                 }
+                .transition(.scale(scale: 1.5).combined(with: .opacity))
+            } else {
+                MonthScrollView(store: store, scrollTarget: $scrollTarget, ns: ns, zoomOut: {
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { yearLevel = true }
+                }, zoomIn: { day in
+                    weekFocus = day
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { weekLevel = true }
+                })
                 .transition(.scale(scale: 0.55).combined(with: .opacity))
             }
         }
@@ -52,8 +63,13 @@ struct CalendarView: View {
             if !listMode && !yearLevel {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { yearLevel = true }
-                    } label: { Label(String(focusYear), systemImage: "chevron.left").labelStyle(.titleAndIcon) }
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
+                            if weekLevel { scrollTarget = String(weekFocus.prefix(7)); weekLevel = false } else { yearLevel = true }
+                        }
+                    } label: {
+                        Label(weekLevel ? Gym.date(weekFocus).formatted(.dateTime.month(.wide)) : String(focusYear), systemImage: "chevron.left")
+                            .labelStyle(.titleAndIcon)
+                    }
                 }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -66,7 +82,7 @@ struct CalendarView: View {
             ToolbarItemGroup(placement: .bottomBar) {
                 Button("Heute") {
                     listMode = false
-                    withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { yearLevel = false }
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { yearLevel = false; weekLevel = false }
                     scrollTarget = String(Gym.iso(Date()).prefix(7))
                 }
                 Spacer()
@@ -166,6 +182,8 @@ struct MonthScrollView: View {
     @Binding var scrollTarget: String?
     let ns: Namespace.ID
     let zoomOut: () -> Void
+    let zoomIn: (String) -> Void
+    @State private var visibleMonth = String(Gym.iso(Date()).prefix(7))
     @State private var rowHeight: CGFloat = CGFloat(UserDefaults.standard.double(forKey: "cal.rowH") == 0 ? 58 : UserDefaults.standard.double(forKey: "cal.rowH"))
     @State private var pinchBase: CGFloat?
     private let months: [Date] = {
@@ -190,6 +208,7 @@ struct MonthScrollView: View {
                     LazyVStack(spacing: 18) {
                         ForEach(months, id: \.self) { m in
                             MonthBlock(store: store, month: m, rowHeight: rowHeight, ns: ns).id(String(Gym.iso(m).prefix(7)))
+                                .onAppear { visibleMonth = String(Gym.iso(m).prefix(7)) }
                         }
                     }
                     .padding(.vertical, 10)
@@ -211,8 +230,12 @@ struct MonthScrollView: View {
                     let base = pinchBase ?? rowHeight
                     pinchBase = nil
                     UserDefaults.standard.set(Double(rowHeight), forKey: "cal.rowH")
-                    // weit zusammengezogen: in die Jahresansicht
+                    // weit zusammengezogen: in die Jahresansicht; weit auseinander: in die Woche
                     if base * v.magnification < 40 { zoomOut() }
+                    else if base * v.magnification > 175 {
+                        let today = Gym.iso(Date())
+                        zoomIn(today.hasPrefix(visibleMonth) ? today : visibleMonth + "-01")
+                    }
                 }
         )
         .animation(.interactiveSpring(response: 0.25, dampingFraction: 0.86), value: rowHeight)
