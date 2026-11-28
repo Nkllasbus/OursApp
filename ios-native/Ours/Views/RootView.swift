@@ -40,10 +40,13 @@ struct RootView: View {
                 .tag(Tab.me)
         }
         .sensoryFeedback(.selection, trigger: tab)
+        .overlay(alignment: .top) { OfflineBanner() }
+        .onAppear { Connectivity.shared.start() }
         .environment(groups)
         .task(id: session.uid) {
             if let uid = session.uid {
                 groups.start(uid: uid, name: session.name)
+                await OfflineWarmup.start(uid: uid)
                 if await Notifier.status() == .notDetermined { _ = await Notifier.requestAuth() }
                 await Notifier.refreshAll(uid: uid)
             }

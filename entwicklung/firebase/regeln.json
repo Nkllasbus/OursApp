@@ -12,7 +12,7 @@
         ".write": "auth != null && data.child('access').child(auth.uid).exists()",
         "access": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.isString() && (!root.child('spaces').child($sid).exists() || root.child('spaces').child($sid).child('invites').child(newData.val()).exists() || (newData.val().beginsWith('g:') && root.child('groups').child(newData.val().replace('g:','')).child('spaceIds').child($sid).exists() && root.child('groups').child(newData.val().replace('g:','')).child('members').child(auth.uid).exists() && (root.child('groups').child(newData.val().replace('g:','')).child('members').child(auth.uid).child('role').val() === 'adult' || (root.child('groups').child(newData.val().replace('g:','')).child('spaceIds').child($sid).child('adults').val() !== true && (!root.child('groups').child(newData.val().replace('g:','')).child('spaceIds').child($sid).child('owner').exists() || root.child('groups').child(newData.val().replace('g:','')).child('spaceIds').child($sid).child('owner').val() === auth.uid)))))"
+            ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.isString() && (!root.child('spaces').child($sid).exists() || root.child('spaces').child($sid).child('invites').child(newData.val()).exists() || (newData.val().beginsWith('g:') && root.child('groups').child(newData.val().replace('g:','')).child('spaceIds').child($sid).exists() && root.child('groups').child(newData.val().replace('g:','')).child('members').child(auth.uid).exists() && ((root.child('groups').child(newData.val().replace('g:','')).child('members').child(auth.uid).child('role').val() === 'parent' || (root.child('groups').child(newData.val().replace('g:','')).child('members').child(auth.uid).child('role').val() === 'adult' && root.child('groups').child(newData.val().replace('g:','')).child('spaceIds').child($sid).child('parents').val() !== true)) || (root.child('groups').child(newData.val().replace('g:','')).child('spaceIds').child($sid).child('adults').val() !== true && (!root.child('groups').child(newData.val().replace('g:','')).child('spaceIds').child($sid).child('owner').exists() || root.child('groups').child(newData.val().replace('g:','')).child('spaceIds').child($sid).child('owner').val() === auth.uid)))))"
           }
         }
       }
@@ -105,10 +105,10 @@
     "groups": {
       "$gid": {
         ".read": "auth != null && data.child('members').child(auth.uid).exists()",
-        ".write": "auth != null && ((!data.exists() && newData.child('members').child(auth.uid).child('role').val() === 'adult') || data.child('members').child(auth.uid).child('role').val() === 'adult')",
+        ".write": "auth != null && ((!data.exists() && (newData.child('members').child(auth.uid).child('role').val() === 'adult' || newData.child('members').child(auth.uid).child('role').val() === 'parent')) || (data.child('members').child(auth.uid).child('role').val() === 'parent' || (data.child('members').child(auth.uid).child('role').val() === 'adult' && data.child('kind').val() !== 'family')))",
         "members": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && ((!data.exists() && root.child('groupInvites').child(newData.child('code').val()).child('gid').val() === $gid && root.child('groupInvites').child(newData.child('code').val()).child('role').val() === newData.child('role').val() && root.child('groupInvites').child(newData.child('code').val()).child('exp').val() > now) || !newData.exists())"
+            ".write": "auth != null && auth.uid === $uid && ((!data.exists() && root.child('groupInvites').child(newData.child('code').val()).child('gid').val() === $gid && root.child('groupInvites').child(newData.child('code').val()).child('role').val() === newData.child('role').val() && root.child('groupInvites').child(newData.child('code').val()).child('exp').val() > now && (!newData.child('kid').exists() || root.child('groupInvites').child(newData.child('code').val()).child('kid').val() === newData.child('kid').val())) || !newData.exists() || (data.exists() && newData.child('role').val() === data.child('role').val() && newData.child('code').val() === data.child('code').val() && newData.child('kid').val() === data.child('kid').val()) || (data.exists() && data.child('role').val() === 'adult' && newData.child('role').val() === 'parent' && root.child('groups').child($gid).child('by').val() === auth.uid && root.child('groups').child($gid).child('kind').val() === 'family'))"
           }
         }
       }
@@ -117,14 +117,14 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         "$gid": {
-          ".write": "auth != null && (auth.uid === $uid || root.child('groups').child($gid).child('members').child(auth.uid).child('role').val() === 'adult')"
+          ".write": "auth != null && (auth.uid === $uid || (root.child('groups').child($gid).child('members').child(auth.uid).child('role').val() === 'parent' || (root.child('groups').child($gid).child('members').child(auth.uid).child('role').val() === 'adult' && root.child('groups').child($gid).child('kind').val() !== 'family')))"
         }
       }
     },
     "groupInvites": {
       "$code": {
         ".read": "auth != null",
-        ".write": "auth != null && ((!data.exists() && root.child('groups').child(newData.child('gid').val()).child('members').child(auth.uid).child('role').val() === 'adult') || (data.exists() && !newData.exists() && root.child('groups').child(data.child('gid').val()).child('members').child(auth.uid).child('role').val() === 'adult'))"
+        ".write": "auth != null && ((!data.exists() && (root.child('groups').child(newData.child('gid').val()).child('members').child(auth.uid).child('role').val() === 'parent' || (root.child('groups').child(newData.child('gid').val()).child('members').child(auth.uid).child('role').val() === 'adult' && root.child('groups').child(newData.child('gid').val()).child('kind').val() !== 'family'))) || (data.exists() && !newData.exists() && (root.child('groups').child(data.child('gid').val()).child('members').child(auth.uid).child('role').val() === 'parent' || (root.child('groups').child(data.child('gid').val()).child('members').child(auth.uid).child('role').val() === 'adult' && root.child('groups').child(data.child('gid').val()).child('kind').val() !== 'family'))))"
       }
     }
   }

@@ -58,8 +58,13 @@ struct CalEvent: Identifiable, Hashable {
     var doneOn: Set<String>
     var alerts: [String: [Int]]
     var raw: [String: Any]
+    // Familie
+    var who: [String] = []        // für wen (uid oder Kinderprofil)
+    var bring: String? = nil      // wer bringt hin
+    var fetch: String? = nil      // wer holt ab
+    var priv = false              // privat: Kinder sehen nur „Belegt“
 
-    static func == (a: CalEvent, b: CalEvent) -> Bool { a.id == b.id && a.sid == b.sid && a.at == b.at && a.title == b.title && a.date == b.date && a.start == b.start && a.endTime == b.endTime && a.allDay == b.allDay && a.rep == b.rep && a.skip == b.skip && a.doneOn == b.doneOn && a.loc == b.loc && a.note == b.note && a.alerts == b.alerts && a.end == b.end && a.url == b.url }
+    static func == (a: CalEvent, b: CalEvent) -> Bool { a.id == b.id && a.sid == b.sid && a.at == b.at && a.title == b.title && a.date == b.date && a.start == b.start && a.endTime == b.endTime && a.allDay == b.allDay && a.rep == b.rep && a.skip == b.skip && a.doneOn == b.doneOn && a.loc == b.loc && a.note == b.note && a.alerts == b.alerts && a.end == b.end && a.url == b.url && a.who == b.who && a.bring == b.bring && a.fetch == b.fetch && a.priv == b.priv }
     func hash(into h: inout Hasher) { h.combine(id); h.combine(sid) }
 
     static func parse(id: String, sid: String, _ raw: Any?) -> CalEvent? {
@@ -72,7 +77,8 @@ struct CalEvent: Identifiable, Hashable {
                         rep: CalRepeat.parse(v["rep"]), col: v["col"] as? String, note: v["note"] as? String, url: v["url"] as? String,
                         skip: Set(DB.dict(v["skip"]).keys), by: v["by"] as? String, at: DB.num(v["at"]),
                         isReminder: (v["kind"] as? String) == "rem", doneOn: Set(DB.dict(v["doneOn"]).filter { ($0.value as? Bool) == true }.keys),
-                        alerts: al, raw: v)
+                        alerts: al, raw: v, who: DB.dict(v["who"]).keys.sorted(), bring: v["bring"] as? String, fetch: v["fetch"] as? String,
+                        priv: (v["priv"] as? Bool) ?? false)
     }
 
     // MARK: Findet der Termin an diesem Tag statt? (wie evOn() auf der Webseite)
@@ -159,6 +165,8 @@ struct OursCalendar: Identifiable, Hashable {
     let name: String
     let color: Color
     let groupID: String?
+    var group: OursGroup? = nil
+    var family: OursGroup? { group?.isFamily == true ? group : nil }
 }
 
 /// Eintrag in einer Tagesansicht (Ours-Termin oder iPhone-Termin)
@@ -174,6 +182,8 @@ struct DayItem: Identifiable, Hashable {
     let ekID: String?
     let calendarName: String
     let reminderDone: Bool?
+    var holiday = false
+    var hidden = false            // privater Termin der Eltern (Kind sieht „Belegt“)
 }
 
 enum CalText {

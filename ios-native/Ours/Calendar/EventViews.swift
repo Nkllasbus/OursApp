@@ -12,7 +12,7 @@ struct EventDetailView: View {
     @State private var confirmDelete = false
 
     private var event: CalEvent? {
-        guard let e = item.ours else { return nil }
+        guard let e = item.ours, !item.hidden else { return nil }
         return store.events[e.sid]?[e.id] ?? e
     }
     private var day: String { Gym.iso(item.start) }
@@ -49,21 +49,41 @@ struct EventDetailView: View {
                     if mine.count > 1 { HStack { Text("Zweiter Hinweis"); Spacer(); Text(CalText.alertText(mine[1], allDay: !e.timed)).foregroundStyle(.secondary) } }
                 }
             }
+            if let e = event, let g = store.calendar(e.sid)?.family, !e.who.isEmpty || e.bring != nil || e.fetch != nil {
+                Section("Familie") {
+                    if !e.who.isEmpty {
+                        HStack {
+                            Text("Für")
+                            Spacer()
+                            ForEach(e.who.compactMap { g.person($0) }) { p in
+                                HStack(spacing: 4) { PersonDot(name: p.name, color: p.color, size: 22); Text(p.name).foregroundStyle(.secondary) }
+                            }
+                        }
+                    }
+                    if let b = e.bring.flatMap({ g.person($0) }) { LabeledContent("Bringt hin", value: b.id == store.uid ? "Du" : b.name) }
+                    if let f = e.fetch.flatMap({ g.person($0) }) { LabeledContent("Holt ab", value: f.id == store.uid ? "Du" : f.name) }
+                    if e.priv { Label("Privat – Kinder sehen nur „Belegt“", systemImage: "lock.fill").font(.subheadline).foregroundStyle(.secondary) }
+                }
+            }
             if let u = event?.url, let url = URL(string: u.hasPrefix("http") ? u : "https://" + u) {
                 Section("URL") { Link(u, destination: url) }
             }
             if let n = event?.note, !n.isEmpty {
                 Section("Notizen") { Text(n) }
             }
-            if event == nil {
+            if item.hidden {
+                Section { Label("Privater Termin", systemImage: "lock.fill").foregroundStyle(.secondary) }
+            } else if item.holiday {
+                Section { Text(item.calendarName.hasPrefix("Feiertag") ? "Gesetzlicher Feiertag" : "Schulferien").foregroundStyle(.secondary) }
+            } else if event == nil {
                 Section {
                     Button("Im Kalender öffnen") {
                         if let url = URL(string: "calshow:\(item.start.timeIntervalSinceReferenceDate)") { UIApplication.shared.open(url) }
                     }
                 } footer: { Text("Dieses Ereignis stammt aus deinem iPhone-Kalender.") }
-            } else {
+            } else if let e = event, store.canEdit(e.sid) {
                 Section {
-                    Button(event?.isReminder == true ? "Erinnerung löschen" : "Ereignis löschen", role: .destructive) { confirmDelete = true }
+                    Button(e.isReminder ? "Erinnerung löschen" : "Ereignis löschen", role: .destructive) { confirmDelete = true }
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -71,7 +91,7 @@ struct EventDetailView: View {
         .navigationTitle(event?.isReminder == true ? "Erinnerung" : "Ereignisdetails")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if event != nil {
+            if let e = event, store.canEdit(e.sid) {
                 ToolbarItem(placement: .topBarTrailing) { Button("Bearbeiten") { edit = true } }
             }
         }
@@ -125,7 +145,12 @@ struct EventEditView: View {
     @State private var url = ""
     @State private var note = ""
     @State private var confirmDelete = false
+    @State private var who: Set<String> = []
+    @State private var bring: String? = nil
+    @State private var fetch: String? = nil
+    @State private var priv = false
 
+    private var family: OursGroup? { store.calendar(calSid)?.family }
     private static let repeats: [(String, String)] = [("none", "Nie"), ("day", "Jeden Tag"), ("week", "Jede Woche"), ("week2", "Alle 2 Wochen"),
                                                       ("month", "Jeden Monat"), ("year", "Jedes Jahr")]
 
@@ -165,11 +190,40 @@ struct EventEditView: View {
                 }
                 Section {
                     Picker("Kalender", selection: $calSid) {
-                        ForEach(store.calendars) { c in
+                        ForEach(store.editableCalendars) { c in
                             Label { Text(c.name) } icon: { Image(systemName: "circle.fill").foregroundStyle(c.color) }.tag(c.sid)
                         }
                     }
                     .pickerStyle(.navigationLink)
+                }
+                if let g = family {
+                    Section {
+                        ForEach(g.persons) { p in
+                            Button {
+                                if who.contains(p.id) { who.remove(p.id) } else { who.insert(p.id) }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    PersonDot(name: p.name, color: p.color, size: 28)
+                                    Text(p.id == store.uid ? "\(p.name) (ich)" : p.name).foregroundStyle(.primary)
+                                    Spacer()
+                                    if who.contains(p.id) { Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold) }
+                                }
+                            }
+                        }
+                    } header: { Text("Für wen?") } footer: {
+                        Text("Bei einer Person bekommt der Termin ihre Farbe. Oben im Kalender kannst du nach Person filtern.")
+                    }
+                    if !reminder && !allDay {
+                        Section {
+                            personPicker("Wer bringt hin?", $bring, g)
+                            personPicker("Wer holt ab?", $fetch, g)
+                        } footer: { Text("Diese Person wird 30 Minuten vorher (Abholen: 15 Minuten vor Ende) erinnert.") }
+                    }
+                    if g.role(of: store.uid) != .child {
+                        Section {
+                            Toggle("Privat", isOn: $priv)
+                        } footer: { Text("Kinder sehen dann nur „Belegt“ – z. B. für Geschenke-Kauf oder Elternabend.") }
+                    }
                 }
                 Section {
                     alertPicker("Hinweis", $alert1)
@@ -213,6 +267,15 @@ struct EventEditView: View {
         .tint(Color(.systemRed))
     }
 
+    private func personPicker(_ title: String, _ sel: Binding<String?>, _ g: OursGroup) -> some View {
+        Picker(title, selection: sel) {
+            Text("Niemand").tag(String?.none)
+            ForEach(g.persons.filter { $0.role != .child || ($0.age ?? 0) >= 14 }) { p in
+                Text(p.id == store.uid ? "\(p.name) (ich)" : p.name).tag(Optional(p.id))
+            }
+        }
+    }
+
     private func alertPicker(_ title: String, _ sel: Binding<Int?>) -> some View {
         Picker(title, selection: sel) {
             ForEach(Array((allDay ? CalText.alertsDay : CalText.alertsTimed).enumerated()), id: \.offset) { _, a in Text(a.1).tag(a.0) }
@@ -224,7 +287,10 @@ struct EventEditView: View {
     private func fill() {
         guard !filled else { return }
         filled = true
-        calSid = event?.sid ?? store.calendars.first(where: { !store.hidden.contains($0.sid) })?.sid ?? store.calendars.first?.sid ?? ""
+        let ed = store.editableCalendars
+        calSid = event?.sid ?? ed.first(where: { !store.hidden.contains($0.sid) && $0.family != nil })?.sid
+            ?? ed.first(where: { !store.hidden.contains($0.sid) })?.sid ?? ed.first?.sid ?? ""
+        if event == nil, let p = store.personFilter { who = [p] }
         if let e = event {
             reminder = e.isReminder; title = e.title; loc = e.loc ?? ""; allDay = !e.timed
             let st = e.occurrenceStart(touching: day)
@@ -237,6 +303,7 @@ struct EventEditView: View {
             let mine = e.alerts[store.uid] ?? []
             alert1 = mine.first; alert2 = mine.count > 1 ? mine[1] : nil
             url = e.url ?? ""; note = e.note ?? ""
+            who = Set(e.who); bring = e.bring; fetch = e.fetch; priv = e.priv
         } else {
             let base = Gym.date(day)
             let m = minute ?? {
@@ -279,6 +346,10 @@ struct EventEditView: View {
         e.alerts[store.uid] = mine.isEmpty ? nil : mine
         e.url = url.trimmingCharacters(in: .whitespaces)
         e.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        e.who = family == nil ? [] : who.sorted()
+        e.bring = family == nil || allDay || reminder ? nil : bring
+        e.fetch = family == nil || allDay || reminder ? nil : fetch
+        e.priv = family != nil && priv
         store.save(e, newSid: calSid, isNew: event == nil)
         if !mine.isEmpty { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
         dismiss()
@@ -289,6 +360,7 @@ struct EventEditView: View {
 
 struct CalendarsSheet: View {
     let store: CalStore
+    @Environment(GroupStore.self) private var groups
     @Environment(\.dismiss) private var dismiss
     @State private var asking = false
 
@@ -310,6 +382,28 @@ struct CalendarsSheet: View {
                     Text("Ours")
                 } footer: {
                     Text("Jede Gruppe (Paar, Familie, WG) hat ihren eigenen Kalender in ihrer Farbe. Gruppen verwaltest du unter Du → Gruppen.")
+                }
+                if let fam = store.families.first {
+                    Section {
+                        if fam.canManage(store.uid) {
+                            Picker("Bundesland", selection: Binding(get: { fam.state ?? "" }, set: { groups.setState(fam, $0.isEmpty ? nil : $0) })) {
+                                Text("Keins").tag("")
+                                ForEach(Holidays.states, id: \.0) { Text($0.1).tag($0.0) }
+                            }
+                        }
+                        if let st = fam.state {
+                            Button {
+                                if store.hidden.contains("holidays") { store.hidden.remove("holidays") } else { store.hidden.insert("holidays") }
+                            } label: {
+                                HStack {
+                                    Image(systemName: store.holidaysShown ? "checkmark.circle.fill" : "circle").foregroundStyle(Color(hex: 0x3F9467)).font(.title3)
+                                    Text("Feiertage & Schulferien (\(Holidays.name(st)))").foregroundStyle(.primary)
+                                }
+                            }
+                        }
+                    } header: { Text("Familie") } footer: {
+                        Text("Feiertage und Schulferien für „\(fam.name)“. Das Bundesland legen Eltern fest; es gilt für die ganze Familie.")
+                    }
                 }
                 if store.ekAccess {
                     Section {

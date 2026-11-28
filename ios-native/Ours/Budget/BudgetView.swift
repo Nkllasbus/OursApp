@@ -136,17 +136,6 @@ struct BudgetHomeView: View {
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)
             }
 
-            // gleich die neuesten Umsätze
-            let recent = store.allTx.sorted { $0.date != $1.date ? $0.date > $1.date : abs($0.amount) > abs($1.amount) }.prefix(12)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Umsätze").font(.title3.bold())
-                    Spacer()
-                    NavigationLink("Alle", value: TxFilter(account: nil)).font(.subheadline.weight(.semibold))
-                }
-                TxDayList(store: store, list: Array(recent), openTx: $openTx)
-            }
-
             MonthCard(store: store)
             InOutCard(store: store)
         }

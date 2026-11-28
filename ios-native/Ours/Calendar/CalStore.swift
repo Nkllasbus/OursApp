@@ -44,7 +44,7 @@ final class CalStore {
 
     func start(uid: String, name: String, groups: [OursGroup]) async {
         self.uid = uid; myName = name
-        if personalSid == nil, let s = (try? await db.child("users/\(uid)/spaces/calendar").getData())?.value as? String { personalSid = s }
+        if personalSid == nil, let s = (await db.child("users/\(uid)/spaces/calendar").cached())?.value as? String { personalSid = s }
         updateCalendars(groups)
         loaded = true
         refreshEKStatus()
@@ -58,12 +58,17 @@ final class CalStore {
         var seen = Set<String>()
         for g in groups {
             guard let s = g.space("calendar") else { continue }
-            list.append(OursCalendar(sid: s.sid, name: g.name, color: g.color, groupID: g.id)); seen.insert(s.sid)
+            list.append(OursCalendar(sid: s.sid, name: g.name, color: g.color, groupID: g.id, group: g)); seen.insert(s.sid)
         }
         if let p = personalSid, !seen.contains(p) {
             list.insert(OursCalendar(sid: p, name: "Mein Kalender", color: Color(hex: 0xCF4B42), groupID: nil), at: 0)
         }
         calendars = list
+        if let p = personFilter, !families.contains(where: { $0.person(p) != nil }) { personFilter = nil }
+        if let st = holidayState {
+            let y = Calendar.current.component(.year, from: Date())
+            Task { for yy in [y, y + 1] { if await Holidays.loadSchool(st, yy) { invalidate() } } }
+        }
         for c in list where handles[c.sid] == nil { observe(c.sid) }
         for sid in handles.keys where !list.contains(where: { $0.sid == sid }) {
             if let h = handles[sid] { db.child("spaces/\(sid)/events").removeObserver(withHandle: h) }
@@ -88,19 +93,44 @@ final class CalStore {
 
     func createPersonal() async throws {
         let sid = DB.randomID()
-        try await db.child("spaces/\(sid)/access/\(uid)").setValue("owner")
-        try await db.child("spaces/\(sid)/meta").setValue(["type": "calendar", "owner": uid, "createdAt": DB.nowMs])
+        db.child("spaces/\(sid)/access/\(uid)").put("owner")   // offline: in der Warteschlange
+        db.child("spaces/\(sid)/meta").put(["type": "calendar", "owner": uid, "createdAt": DB.nowMs])   // offline: in der Warteschlange
         db.child("spaces/\(sid)/profiles/\(uid)").merge(["name": myName])
-        try await db.child("users/\(uid)/spaces/calendar").setValue(sid)
+        db.child("users/\(uid)/spaces/calendar").put(sid)   // offline: in der Warteschlange
         personalSid = sid
         updateCalendars([])
     }
 
     func calendar(_ sid: String) -> OursCalendar? { calendars.first { $0.sid == sid } }
 
-    /// Farbe eines Termins: Farbe des Kalenders (eigener Kalender: Farbe des Termins wie auf der Webseite)
+    // MARK: Familie
+
+    var families: [OursGroup] { calendars.compactMap(\.family) }
+    /// nur Termine einer Person zeigen (Familienkalender)
+    var personFilter: String? = UserDefaults.standard.string(forKey: "cal.person") {
+        didSet { UserDefaults.standard.set(personFilter, forKey: "cal.person"); invalidate() }
+    }
+    var holidayState: String? { families.compactMap(\.state).first }
+    var holidaysShown: Bool { !hidden.contains("holidays") }
+
+    /// darf ich in diesem Kalender etwas anlegen? (Kinder unter 12 in der Familie nur ansehen)
+    func canEdit(_ sid: String) -> Bool { calendar(sid)?.group.map { $0.mayEdit(uid) } ?? true }
+    var editableCalendars: [OursCalendar] { calendars.filter { canEdit($0.sid) } }
+
+    /// privater Termin der Eltern, den ein Kind nur als „Belegt“ sieht
+    func isHidden(_ e: CalEvent) -> Bool {
+        guard e.priv, e.by != uid, let g = calendar(e.sid)?.family else { return false }
+        return g.role(of: uid) == .child
+    }
+
+    func involves(_ e: CalEvent, _ pid: String, in g: OursGroup) -> Bool {
+        e.who.contains { g.same($0, pid) } || e.bring.map { g.same($0, pid) } == true || e.fetch.map { g.same($0, pid) } == true
+    }
+
+    /// Farbe eines Termins: Familie mit einer Person → Farbe der Person; sonst Kalender (eigener Kalender: Farbe des Termins)
     func color(_ e: CalEvent) -> Color {
         let c = calendar(e.sid)
+        if let g = c?.family, e.who.count == 1, let p = g.person(e.who[0]) { return p.color }
         if c?.groupID == nil, let col = e.col { return Color(hexString: col) }
         return c?.color ?? Color(hex: 0xCF4B42)
     }
@@ -108,7 +138,12 @@ final class CalStore {
     // MARK: Abfragen
 
     var visibleEvents: [CalEvent] {
-        calendars.filter { !hidden.contains($0.sid) }.flatMap { events[$0.sid].map { Array($0.values) } ?? [] }
+        let all = calendars.filter { !hidden.contains($0.sid) }.flatMap { events[$0.sid].map { Array($0.values) } ?? [] }
+        guard let p = personFilter else { return all }
+        return all.filter { e in
+            if let g = calendar(e.sid)?.family { return involves(e, p, in: g) }
+            return p == uid     // eigene und andere Kalender nur, wenn ich mich selbst ausgewählt habe
+        }
     }
 
     func count(on di: String) -> Int { items(on: di).count }
@@ -125,11 +160,20 @@ final class CalStore {
         var out: [DayItem] = []
         for e in visibleEvents where e.occurs(on: di) {
             let st = e.occurrenceStart(touching: di)
-            out.append(DayItem(id: "\(e.sid)/\(e.id)/\(di)", title: e.title, start: e.startDate(on: st), end: e.endDate(on: di),
-                               allDay: !e.timed, color: color(e), location: e.loc, ours: e, ekID: nil,
-                               calendarName: calendar(e.sid)?.name ?? "Kalender", reminderDone: e.isReminder ? e.doneOn.contains(di) : nil))
+            let hid = isHidden(e)
+            out.append(DayItem(id: "\(e.sid)/\(e.id)/\(di)", title: hid ? "Belegt" : e.title, start: e.startDate(on: st), end: e.endDate(on: di),
+                               allDay: !e.timed, color: hid ? Color(.systemGray) : color(e), location: hid ? nil : e.loc, ours: e, ekID: nil,
+                               calendarName: calendar(e.sid)?.name ?? "Kalender", reminderDone: e.isReminder ? e.doneOn.contains(di) : nil, hidden: hid))
         }
-        out += ekItems(on: di)
+        if holidaysShown, let st = holidayState {
+            let d0 = Calendar.current.startOfDay(for: Gym.date(di))
+            for (i, h) in Holidays.on(di, st).enumerated() {
+                out.append(DayItem(id: "hol/\(di)/\(i)", title: h.0, start: d0, end: Calendar.current.date(byAdding: .day, value: 1, to: d0)!, allDay: true,
+                                   color: h.1 ? Color(hex: 0x3F9467) : Color(hex: 0x8E8E93), location: nil, ours: nil, ekID: nil,
+                                   calendarName: h.1 ? "Feiertag · \(Holidays.name(st))" : "Schulferien · \(Holidays.name(st))", reminderDone: nil, holiday: true))
+            }
+        }
+        out += personFilter == nil || personFilter == uid ? ekItems(on: di) : []
         return out.sorted { a, b in
             if a.allDay != b.allDay { return a.allDay }
             return a.start < b.start
@@ -162,6 +206,10 @@ final class CalStore {
         var al = DB.dict(v["al"])
         if let mine = e.alerts[uid], !mine.isEmpty { al[uid] = mine } else { al[uid] = nil }
         v["al"] = al.isEmpty ? nil : al
+        if calendar(newSid)?.family != nil {
+            v["who"] = e.who.isEmpty ? nil : Dictionary(uniqueKeysWithValues: e.who.map { ($0, true) })
+            v["bring"] = e.bring; v["fetch"] = e.fetch; v["priv"] = e.priv ? true : nil
+        } else { v["who"] = nil; v["bring"] = nil; v["fetch"] = nil; v["priv"] = nil }
         let clean = v.filter { !($0.value is NSNull) }
         if !isNew && newSid != e.sid { db.child("spaces/\(e.sid)/events/\(e.id)").drop() }
         db.child("spaces/\(newSid)/events/\(e.id)").put(clean)
@@ -283,9 +331,10 @@ final class CalStore {
                 keep.insert(key)
                 let ev = map[key].flatMap { ek.event(withIdentifier: $0) } ?? EKEvent(eventStore: ek)
                 ev.calendar = cal
-                ev.title = e.title
-                ev.location = e.loc
-                ev.notes = e.note
+                let hid = isHidden(e)
+                ev.title = hid ? "Belegt" : e.title
+                ev.location = hid ? nil : e.loc
+                ev.notes = hid ? nil : e.note
                 ev.url = e.url.flatMap { URL(string: $0.hasPrefix("http") ? $0 : "https://" + $0) }
                 ev.isAllDay = !e.timed
                 ev.startDate = e.startDate(on: e.date)
@@ -342,8 +391,31 @@ final class CalStore {
         center.removePendingNotificationRequests(withIdentifiers: old)
         var ids: [String] = []
         defer { UserDefaults.standard.set(ids, forKey: "cal.notifIDs") }
-        if (exportOn && ekAccess) || !Notifier.calOn { return }
+        guard Notifier.calOn else { return }
+        // Familie: wer bringt / wer holt ab – Erinnerung an diese Person
         var n = 0
+        let today0 = Calendar.current.startOfDay(for: Date())
+        for k in 0..<14 {
+            let di = Gym.iso(Calendar.current.date(byAdding: .day, value: k, to: today0)!)
+            for e in calendars.flatMap({ events[$0.sid].map { Array($0.values) } ?? [] }) where e.timed && e.occurs(on: di) {
+                guard let g = calendar(e.sid)?.family else { continue }
+                let names = e.who.compactMap { g.person($0)?.name }.joined(separator: " und ")
+                let jobs: [(String?, Date, String)] = [
+                    (e.bring, e.startDate(on: di).addingTimeInterval(-30 * 60), "Du bringst \(names.isEmpty ? "jemanden" : names) um \(CalText.hm(e.startDate(on: di))) Uhr"),
+                    (e.fetch, e.endDate(on: di).addingTimeInterval(-15 * 60), "Du holst \(names.isEmpty ? "jemanden" : names) um \(CalText.hm(e.endDate(on: di))) Uhr ab"),
+                ]
+                for (i, j) in jobs.enumerated() {
+                    guard let who = j.0, g.same(who, uid), j.1 > Date(), n < 60 else { continue }
+                    let c = UNMutableNotificationContent()
+                    c.title = e.title; c.body = j.2 + (e.loc.map { " · \($0)" } ?? ""); c.sound = .default
+                    let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: j.1)
+                    let nid = "calfam.\(e.id).\(di).\(i)"; ids.append(nid)
+                    center.add(UNNotificationRequest(identifier: nid, content: c, trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
+                    n += 1
+                }
+            }
+        }
+        if exportOn && ekAccess { return }
         let today = Calendar.current.startOfDay(for: Date())
         for k in 0..<14 {
             let di = Gym.iso(Calendar.current.date(byAdding: .day, value: k, to: today)!)

@@ -35,7 +35,7 @@ final class Session {
 
     private func loadProfile(_ u: FirebaseAuth.User) async {
         let db = Database.database().reference()
-        let snap = try? await db.child("users/\(u.uid)/profile").getData()
+        let snap = await db.child("users/\(u.uid)/profile").cached()
         var n = (snap?.value as? [String: Any])?["name"] as? String ?? ""
         if n.isEmpty {
             n = pendingName ?? u.displayName ?? String((u.email ?? "Ich").split(separator: "@").first ?? "Ich")
@@ -43,7 +43,7 @@ final class Session {
         }
         pendingName = nil
         name = n
-        let pub = try? await db.child("pub/\(u.uid)/name").getData()
+        let pub = await db.child("pub/\(u.uid)/name").cached()
         if (pub?.value as? String) != n { db.child("pub/\(u.uid)/name").put(n) }
     }
 

@@ -44,7 +44,7 @@ struct DayView: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(range, id: \.self) { off in
-                        DayPage(store: store, day: dayFor(off), hourHeight: $hourHeight) { m in newEvent = NewEventRef(day: dayFor(off), minute: m) }
+                        DayPage(store: store, day: dayFor(off), hourHeight: $hourHeight) { m in if !store.editableCalendars.isEmpty { newEvent = NewEventRef(day: dayFor(off), minute: m) } }
                             .containerRelativeFrame(.horizontal)
                             .id(off)
                     }
@@ -60,6 +60,7 @@ struct DayView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { newEvent = NewEventRef(day: current, minute: nil) } label: { Image(systemName: "plus") }
+                    .disabled(store.editableCalendars.isEmpty)
             }
             ToolbarItemGroup(placement: .bottomBar) {
                 Button("Heute") { withAnimation(.snappy) { page = Gym.dayNumber(Gym.iso(Date())) - Gym.dayNumber(initialDay) } }

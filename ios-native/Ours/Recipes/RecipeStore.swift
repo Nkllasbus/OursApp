@@ -69,9 +69,9 @@ final class RecipeStore {
     func start(uid: String, name: String) async {
         guard self.uid != uid else { return }
         self.uid = uid; myName = name
-        if let s = (try? await db.child("users/\(uid)/spaces/recipes").getData())?.value as? String, !s.isEmpty {
+        if let s = (await db.child("users/\(uid)/spaces/recipes").cached())?.value as? String, !s.isEmpty {
             attach(s)
-            sharing = ((try? await db.child("shelf/\(uid)/recipes").getData())?.value as? String) == s
+            sharing = ((await db.child("shelf/\(uid)/recipes").cached())?.value as? String) == s
         } else { loaded = true }
     }
 
@@ -93,9 +93,9 @@ final class RecipeStore {
 
     func createSpace() async throws {
         let sid = DB.randomID()
-        try await db.child("spaces/\(sid)/access/\(uid)").setValue("owner")
-        try await db.child("spaces/\(sid)/meta").setValue(["type": "recipes", "owner": uid, "createdAt": DB.nowMs])
-        try await db.child("users/\(uid)/spaces/recipes").setValue(sid)
+        db.child("spaces/\(sid)/access/\(uid)").put("owner")   // offline: in der Warteschlange
+        db.child("spaces/\(sid)/meta").put(["type": "recipes", "owner": uid, "createdAt": DB.nowMs])   // offline: in der Warteschlange
+        db.child("users/\(uid)/spaces/recipes").put(sid)   // offline: in der Warteschlange
         attach(sid)
     }
 

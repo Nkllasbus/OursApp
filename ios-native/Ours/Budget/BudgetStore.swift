@@ -65,7 +65,7 @@ final class BudgetStore {
         handles.append((f, h))
         Task { await loadLogos() }
         // manuelle Ausgaben und eigene Kategorien liegen im gemeinsamen Budget-Bereich
-        if let sid = (try? await db.child("users/\(uid)/spaces/budget").getData())?.value as? String {
+        if let sid = (await db.child("users/\(uid)/spaces/budget").cached())?.value as? String {
             budgetSid = sid
             let e = db.child("spaces/\(sid)/expenses")
             handles.append((e, e.observe(.value, with: { [weak self] snap in

@@ -41,3 +41,27 @@ enum DB {
 
     static func dict(_ v: Any?) -> [String: Any] { v as? [String: Any] ?? [:] }
 }
+
+extension DatabaseQuery {
+    /// Lesen, das auch offline klappt: zuerst aus dem Speicher auf dem iPhone, sonst vom Server.
+    /// (getData() schlägt ohne Internet fehl.) Ohne Speicher und ohne Internet: nil nach kurzer Wartezeit.
+    func cached(timeout: TimeInterval = 6) async -> DataSnapshot? {
+        await withCheckedContinuation { (cont: CheckedContinuation<DataSnapshot?, Never>) in
+            let once = OnceBox()
+            observeSingleEvent(of: .value, with: { snap in
+                if once.take() { cont.resume(returning: snap) }
+            }, withCancel: { _ in
+                if once.take() { cont.resume(returning: nil) }
+            })
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
+                if once.take() { cont.resume(returning: nil) }
+            }
+        }
+    }
+}
+
+private final class OnceBox: @unchecked Sendable {
+    private var done = false
+    private let lock = NSLock()
+    func take() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
+}

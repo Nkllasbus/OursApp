@@ -77,11 +77,26 @@ struct CalendarView: View {
                 }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if let fam = store.families.first {
+                    // Familie: nur die Termine einer Person
+                    Menu {
+                        Picker("Person", selection: Binding(get: { store.personFilter }, set: { store.personFilter = $0 })) {
+                            Label("Alle", systemImage: "person.3").tag(String?.none)
+                            ForEach(fam.persons) { p in
+                                Label(p.id == store.uid ? "\(p.name) (ich)" : p.name, systemImage: "circle.fill").tag(Optional(p.id))
+                            }
+                        }
+                    } label: {
+                        if let p = store.personFilter.flatMap({ fam.person($0) }) {
+                            PersonDot(name: p.name, color: p.color, size: 26)
+                        } else { Image(systemName: "person.2.circle") }
+                    }
+                }
                 if !listMode {
                     Button { withAnimation { listMode = true } } label: { Image(systemName: "magnifyingglass") }
                 }
                 Button { newEvent = NewEventRef(day: Gym.iso(Date()), minute: nil) } label: { Image(systemName: "plus") }
-                    .disabled(store.calendars.isEmpty)
+                    .disabled(store.editableCalendars.isEmpty)
             }
             ToolbarItemGroup(placement: .bottomBar) {
                 Button("Heute") {
@@ -187,6 +202,8 @@ struct MonthScrollView: View {
     let focusMonth: String
     let zoomOut: () -> Void
     @State private var pinch: CGFloat = 1
+    /// Zoomstufe der Monatsansicht: 0 = Punkte, 1 = Termine kurz, 2 = groß (2–3 Wochen auf dem Bildschirm)
+    @AppStorage("cal.density") private var density = 0
     private let months: [Date] = {
         let cal = Calendar.current
         let first = cal.date(from: cal.dateComponents([.year, .month], from: Date()))!
@@ -209,7 +226,7 @@ struct MonthScrollView: View {
                     LazyVStack(spacing: 22) {
                         ForEach(months, id: \.self) { m in
                             let key = String(Gym.iso(m).prefix(7))
-                            MonthBlock(store: store, month: m)
+                            MonthBlock(store: store, month: m, density: density)
                                 .matchedGeometryEffect(id: "m-" + key, in: ns, isSource: false)
                                 .id(key)
                                 .onAppear { visibleMonth = key }
@@ -224,21 +241,33 @@ struct MonthScrollView: View {
             }
             .scaleEffect(pinch, anchor: .center)
         }
-        // mit zwei Fingern zusammenziehen: ins Jahr herauszoomen
+        // zwei Finger auseinander: größer, Termine mit Namen (bis 2–3 Wochen pro Bildschirm)
+        // zusammen: kleiner, ganz klein → Jahresansicht
         .simultaneousGesture(
             MagnifyGesture()
-                .onChanged { v in pinch = min(1, max(0.8, v.magnification)) }
+                .onChanged { v in pinch = min(1.08, max(0.85, v.magnification)) }
                 .onEnded { v in
-                    if v.magnification < 0.8 { zoomOut() }
+                    let anim = Animation.spring(response: 0.4, dampingFraction: 0.86)
+                    if v.magnification > 1.12 && density < 2 { withAnimation(anim) { density += 1 } }
+                    else if v.magnification < 0.88 { if density > 0 { withAnimation(anim) { density -= 1 } } else { zoomOut() } }
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { pinch = 1 }
                 }
         )
+        .sensoryFeedback(.impact(weight: .light), trigger: density)
     }
 }
 
 struct MonthBlock: View {
     let store: CalStore
     let month: Date
+    var density = 0
+    private var rowH: CGFloat {
+        switch density {
+        case 1: return 112
+        case 2: return max(150, (UIScreen.main.bounds.height - 260) / 2.4)
+        default: return 64
+        }
+    }
 
     var body: some View {
         let cal = Calendar.current
@@ -256,12 +285,14 @@ struct MonthBlock: View {
                 .foregroundStyle(isThisMonth ? Color(.systemRed) : Color.primary)
                 .padding(.leading, max(8, min(CGFloat(lead) * colW + colW / 2 - 10, UIScreen.main.bounds.width - 190)))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
-                ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(height: 64) }
+                ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(height: rowH) }
                 ForEach(1...days, id: \.self) { d in
                     let date = cal.date(byAdding: .day, value: d - 1, to: month)!
                     let di = Gym.iso(date)
                     NavigationLink(value: CalDayRef(day: di)) {
-                        DayCell(day: d, isToday: cal.isDateInToday(date), weekend: (lead + d - 1) % 7 >= 5, count: store.count(on: di))
+                        DayCell(day: d, isToday: cal.isDateInToday(date), weekend: (lead + d - 1) % 7 >= 5,
+                                items: density == 0 ? [] : store.items(on: di), count: density == 0 ? store.count(on: di) : 0,
+                                density: density, height: rowH)
                     }
                     .buttonStyle(.plain)
                 }
@@ -270,29 +301,63 @@ struct MonthBlock: View {
     }
 }
 
-/// Tag im Monat: Linie oben, Zahl, graue Punkte für Termine (wie im iPhone-Kalender)
+/// Tag im Monat: Linie oben, Zahl; klein graue Punkte, größer die Termine mit Namen (wie im iPhone-Kalender)
 struct DayCell: View {
     let day: Int
     let isToday: Bool
     let weekend: Bool
-    let count: Int
+    var items: [DayItem] = []
+    var count = 0
+    var density = 0
+    var height: CGFloat = 64
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: density == 0 ? 4 : 2) {
             Rectangle().fill(Color(.separator)).frame(height: 0.5)
             Text("\(day)")
-                .font(.system(size: 19, weight: isToday ? .semibold : .regular))
+                .font(.system(size: density == 0 ? 19 : 16, weight: isToday ? .semibold : .regular))
                 .foregroundStyle(isToday ? Color.white : (weekend ? Color.secondary : Color.primary))
-                .frame(width: 34, height: 34)
+                .frame(width: density == 0 ? 34 : 28, height: density == 0 ? 34 : 28)
                 .background(isToday ? Color(.systemRed) : Color.clear, in: Circle())
-            HStack(spacing: 3) {
-                ForEach(0..<min(3, count), id: \.self) { _ in Circle().fill(Color(.systemGray3)).frame(width: 6, height: 6) }
+            if density == 0 {
+                HStack(spacing: 3) {
+                    ForEach(0..<min(3, count), id: \.self) { _ in Circle().fill(Color(.systemGray3)).frame(width: 6, height: 6) }
+                }
+                .frame(height: 6)
+            } else {
+                let room = max(1, Int((height - 36) / (density == 2 ? 17 : 15)))
+                let shown = items.count > room ? room - 1 : room
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(items.prefix(shown)) { i in chip(i) }
+                    if items.count > shown { Text("+\(items.count - shown)").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 3) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 1)
             }
-            .frame(height: 6)
             Spacer(minLength: 0)
         }
-        .frame(height: 64)
+        .frame(height: height)
+        .clipped()
         .contentShape(Rectangle())
+    }
+
+    /// ganztägig: farbiger Balken; mit Uhrzeit: Punkt + Name (bei groß mit Uhrzeit)
+    @ViewBuilder private func chip(_ i: DayItem) -> some View {
+        let fs: CGFloat = density == 2 ? 11 : 10
+        if i.allDay {
+            Text(i.title).font(.system(size: fs, weight: .semibold)).lineLimit(1)
+                .foregroundStyle(i.color.opacity(1)).padding(.horizontal, 3).padding(.vertical, 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(i.color.opacity(0.18), in: RoundedRectangle(cornerRadius: 3))
+        } else {
+            HStack(spacing: 2) {
+                Circle().fill(i.color).frame(width: 5, height: 5)
+                Text(i.title).font(.system(size: fs, weight: .medium)).lineLimit(1).foregroundStyle(.primary)
+            }
+            .strikethrough(i.reminderDone == true)
+            .padding(.leading, 2)
+            if density == 2 { Text(CalText.hm(i.start)).font(.system(size: 9)).foregroundStyle(.secondary).padding(.leading, 9).padding(.top, -2) }
+        }
     }
 }
 

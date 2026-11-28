@@ -34,7 +34,7 @@ final class GymStore {
             let v = snap.value
             Task { @MainActor in self?.body = BodyInfo.parse(v) }
         }
-        let snap = try? await db.child("users/\(uid)/spaces/gym").getData()
+        let snap = await db.child("users/\(uid)/spaces/gym").cached()
         if let s = snap?.value as? String, !s.isEmpty { attach(s) } else { loaded = true }
     }
 
@@ -70,7 +70,7 @@ final class GymStore {
     /// Ziehen zum Aktualisieren: Daten neu verbinden
     func reload() async {
         if let s = sid { attach(s) } else {
-            let snap = try? await db.child("users/\(uid)/spaces/gym").getData()
+            let snap = await db.child("users/\(uid)/spaces/gym").cached()
             if let s = snap?.value as? String, !s.isEmpty { attach(s) }
         }
         try? await Task.sleep(nanoseconds: 400_000_000)
@@ -84,9 +84,9 @@ final class GymStore {
     /// Eigenen Trainingsbereich anlegen (wie auf der Webseite)
     func createSpace() async throws {
         let sid = DB.randomID()
-        try await db.child("spaces/\(sid)/access/\(uid)").setValue("owner")
-        try await db.child("spaces/\(sid)/meta").setValue(["type": "gym", "owner": uid, "createdAt": DB.nowMs])
-        try await db.child("users/\(uid)/spaces/gym").setValue(sid)
+        db.child("spaces/\(sid)/access/\(uid)").put("owner")   // offline: in der Warteschlange
+        db.child("spaces/\(sid)/meta").put(["type": "gym", "owner": uid, "createdAt": DB.nowMs])   // offline: in der Warteschlange
+        db.child("users/\(uid)/spaces/gym").put(sid)   // offline: in der Warteschlange
         attach(sid)
     }
 

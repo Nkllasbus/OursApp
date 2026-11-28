@@ -3,11 +3,18 @@ import Observation
 import SwiftUI
 import FirebaseDatabase
 
-/// Rolle in einer Gruppe: Erwachsene verwalten alles, Kinder sehen keine gemeinsamen Finanzen
+/// Rolle in einer Gruppe.
+/// Familie: Eltern verwalten alles, Erwachsene (z. B. Oma) sehen alles außer „nur Eltern“, Kinder keine gemeinsamen Finanzen.
+/// Paar, WG, Freunde: alle sind gleichberechtigte Mitglieder (gespeichert als „adult“).
 enum GroupRole: String, CaseIterable, Identifiable {
-    case adult, child
+    case parent, adult, child
     var id: String { rawValue }
-    var label: String { self == .adult ? "Erwachsen" : "Kind" }
+    func label(_ kind: GroupKind) -> String {
+        guard kind == .family else { return "Mitglied" }
+        switch self { case .parent: return "Elternteil"; case .adult: return "Erwachsener"; case .child: return "Kind" }
+    }
+    var symbol: String { self == .parent ? "person.2.fill" : self == .adult ? "person.fill" : "figure.child" }
+    var order: Int { self == .parent ? 0 : self == .adult ? 1 : 2 }
 }
 
 enum GroupKind: String, CaseIterable, Identifiable {
@@ -60,6 +67,30 @@ struct GroupMember: Identifiable, Hashable {
     var name: String
     var role: GroupRole
     var joined: Double
+    var color: String? = nil
+    var birth: Int? = nil
+    var kid: String? = nil        // verbundenes Kinderprofil
+}
+
+/// Kinderprofil ohne eigenes Konto (groups/<gid>/kids/<id>): Eltern ordnen Termine, Aufgaben, Taschengeld zu
+struct KidProfile: Identifiable, Hashable {
+    let id: String
+    var name: String
+    var color: String?
+    var birth: Int?
+}
+
+/// Person in einer Familie: Mitglied mit Konto oder Kinderprofil (für „Für wen?“, Farben, Bringen/Abholen)
+struct GroupPerson: Identifiable, Hashable {
+    let id: String                // uid oder Kinderprofil-ID
+    var name: String
+    var colorHex: String
+    var role: GroupRole
+    var birth: Int?
+    var hasAccount: Bool
+    var color: Color { Color(hexString: colorHex) }
+    var age: Int? { birth.flatMap { $0 > 1900 ? Calendar.current.component(.year, from: Date()) - $0 : nil } }
+    var initials: String { String(name.split(separator: " ").prefix(2).compactMap(\.first)).uppercased() }
 }
 
 struct GroupSpace: Identifiable, Hashable {
@@ -68,6 +99,7 @@ struct GroupSpace: Identifiable, Hashable {
     var type: String
     var adults: Bool
     var owner: String?
+    var parents: Bool = false     // nur Eltern (Familie)
 }
 
 struct OursGroup: Identifiable, Hashable {
@@ -77,19 +109,58 @@ struct OursGroup: Identifiable, Hashable {
     var colorHex: String
     var members: [GroupMember]
     var spaces: [GroupSpace]
+    var by: String? = nil
+    var kids: [KidProfile] = []
+    var state: String? = nil       // Bundesland für Feiertage und Schulferien (z. B. "BY")
 
     var color: Color { Color(hexString: colorHex) }
+    var isFamily: Bool { kind == .family }
     func role(of uid: String) -> GroupRole? { members.first { $0.id == uid }?.role }
-    func isAdult(_ uid: String) -> Bool { role(of: uid) == .adult }
+    /// kein Kind (Eltern und Erwachsene; in Paar/WG/Freunde alle)
+    func isAdult(_ uid: String) -> Bool { let r = role(of: uid); return r == .adult || r == .parent }
+    /// darf verwalten: Familie nur Eltern, sonst alle Mitglieder
+    func canManage(_ uid: String) -> Bool { isFamily ? role(of: uid) == .parent : isAdult(uid) }
+
+    static func personColor(_ id: String) -> String {
+        let h = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        return palette[h % palette.count]
+    }
+    /// alle Personen der Familie: Mitglieder und Kinderprofile ohne Konto
+    var persons: [GroupPerson] {
+        var out = members.map { m in
+            let k = m.kid.flatMap { id in kids.first { $0.id == id } }
+            return GroupPerson(id: m.id, name: m.name, colorHex: m.color ?? k?.color ?? Self.personColor(m.id), role: m.role,
+                               birth: m.birth ?? k?.birth, hasAccount: true)
+        }
+        let linked = Set(members.compactMap(\.kid))
+        out += kids.filter { !linked.contains($0.id) }.map {
+            GroupPerson(id: $0.id, name: $0.name, colorHex: $0.color ?? Self.personColor($0.id), role: .child, birth: $0.birth, hasAccount: false)
+        }
+        return out.sorted { ($0.role.order, $0.name.lowercased()) < ($1.role.order, $1.name.lowercased()) }
+    }
+    /// Person zu einer ID (Kinderprofil, das inzwischen ein Konto hat → das Mitglied)
+    func person(_ id: String) -> GroupPerson? {
+        let p = persons
+        if let x = p.first(where: { $0.id == id }) { return x }
+        if let m = members.first(where: { $0.kid == id }) { return p.first { $0.id == m.id } }
+        return nil
+    }
+    /// gleiche Person? (ID des Kinderprofils und des verbundenen Kontos)
+    func same(_ a: String, _ b: String) -> Bool { a == b || person(a)?.id == person(b)?.id && person(a) != nil }
+    /// Kinder unter 12 dürfen in der Familie nur ansehen (keine Termine anlegen, keine Freunde hinzufügen)
+    func mayEdit(_ uid: String) -> Bool {
+        guard isFamily, role(of: uid) == .child else { return true }
+        return (person(uid)?.age ?? 0) >= 12
+    }
     func space(_ type: String, owner: String? = nil) -> GroupSpace? {
         spaces.first { $0.type == type && (owner == nil || $0.owner == owner) }
     }
     var sortedMembers: [GroupMember] {
-        members.sorted { ($0.role == .adult ? 0 : 1, $0.name.lowercased()) < ($1.role == .adult ? 0 : 1, $1.name.lowercased()) }
+        members.sorted { ($0.role.order, $0.name.lowercased()) < ($1.role.order, $1.name.lowercased()) }
     }
     var summary: String {
-        let n = members.count
-        return "\(kind.label) · \(n) \(n == 1 ? "Mitglied" : "Mitglieder")"
+        let n = isFamily ? persons.count : members.count
+        return "\(kind.label) · \(n) \(isFamily ? (n == 1 ? "Person" : "Personen") : (n == 1 ? "Mitglied" : "Mitglieder"))"
     }
 
     static let palette = ["#2F72C4", "#CF4B42", "#3E9E60", "#D98E30", "#9A60BD", "#25A199", "#D04D66", "#5A5BB8"]
@@ -99,19 +170,26 @@ struct OursGroup: Identifiable, Hashable {
         guard !v.isEmpty else { return nil }
         let members = DB.dict(v["members"]).compactMap { uid, raw -> GroupMember? in
             let m = DB.dict(raw)
+            let b = Int(DB.num(m["birth"]))
             return GroupMember(id: uid, name: m["name"] as? String ?? "Mitglied",
                                role: GroupRole(rawValue: m["role"] as? String ?? "") ?? .adult,
-                               joined: DB.num(m["at"]))
+                               joined: DB.num(m["at"]), color: m["color"] as? String, birth: b > 1900 ? b : nil, kid: m["kid"] as? String)
         }
         let spaces = DB.dict(v["spaceIds"]).map { sid, raw -> GroupSpace in
             let s = DB.dict(raw)
             return GroupSpace(sid: sid, type: s["type"] as? String ?? "", adults: (s["adults"] as? Bool) ?? false,
-                              owner: s["owner"] as? String)
+                              owner: s["owner"] as? String, parents: (s["parents"] as? Bool) ?? false)
+        }
+        let kids = DB.dict(v["kids"]).compactMap { id, raw -> KidProfile? in
+            let k = DB.dict(raw)
+            guard let n = k["name"] as? String else { return nil }
+            let b = Int(DB.num(k["birth"]))
+            return KidProfile(id: id, name: n, color: k["color"] as? String, birth: b > 1900 ? b : nil)
         }
         return OursGroup(id: id, name: v["name"] as? String ?? "Gruppe",
                          kind: GroupKind(rawValue: v["kind"] as? String ?? "") ?? .family,
                          colorHex: v["color"] as? String ?? palette[0],
-                         members: members, spaces: spaces)
+                         members: members, spaces: spaces, by: v["by"] as? String, kids: kids, state: v["state"] as? String)
     }
 }
 
@@ -130,8 +208,8 @@ enum GroupError: LocalizedError {
         case .invalidCode: "Zu diesem Code gibt es keine Einladung. Prüf die Schreibweise."
         case .expired: "Diese Einladung ist abgelaufen. Lass dir einen neuen Code schicken."
         case .alreadyMember: "Du bist schon in dieser Gruppe."
-        case .notAdult: "Das dürfen nur Erwachsene in der Gruppe."
-        case .lastAdult: "Du bist der einzige Erwachsene. Mach zuerst jemand anderen zum Erwachsenen."
+        case .notAdult: "Das dürfen nur Eltern bzw. Mitglieder der Gruppe."
+        case .lastAdult: "Du bist das einzige Elternteil. Mach zuerst jemand anderen zum Elternteil."
         }
     }
 }
@@ -194,6 +272,10 @@ final class GroupStore {
     private func apply(gid: String, group: OursGroup?) {
         if let group, group.role(of: uid) != nil {
             byID[gid] = group
+            // ältere Familien: wer sie angelegt hat, wird Elternteil (vorher gab es nur Erwachsene)
+            if group.isFamily, group.by == uid, group.role(of: uid) == .adult, !group.members.contains(where: { $0.role == .parent }) {
+                db.child("groups/\(gid)/members/\(uid)/role").put("parent")
+            }
             syncAccess(group)
         } else {
             byID[gid] = nil
@@ -211,8 +293,11 @@ final class GroupStore {
 
     /// Darf ich diesen Bereich sehen? (Kinder: keine gemeinsamen Finanzen, nur das eigene Konto)
     func canSee(_ s: GroupSpace, in g: OursGroup) -> Bool {
-        if g.isAdult(uid) { return true }
-        return !s.adults && (s.owner == nil || s.owner == uid)
+        switch g.role(of: uid) {
+        case .parent: return true
+        case .adult: return !(g.isFamily && s.parents)
+        default: return !s.adults && !s.parents && (s.owner == nil || s.owner == uid || g.members.first { $0.id == uid }?.kid == s.owner)
+        }
     }
 
     /// Einmal pro Bereich: mich selbst in spaces/<sid>/access eintragen (Regel prüft die Gruppen-Mitgliedschaft)
@@ -237,7 +322,7 @@ final class GroupStore {
     /// Bereich einer Gruppe holen oder (als Erwachsener) neu anlegen
     func ensureSpace(_ type: String, in g: OursGroup, owner: String? = nil) async throws -> String {
         if let s = g.space(type, owner: owner) { return s.sid }
-        guard g.isAdult(uid) else { throw GroupError.notAdult }
+        guard g.canManage(uid) else { throw GroupError.notAdult }
         let sid = DB.randomID()
         try await db.child("spaces/\(sid)/access/\(uid)").setValue("owner")
         try await db.child("spaces/\(sid)/meta").setValue([
@@ -245,7 +330,10 @@ final class GroupStore {
         ])
         db.child("spaces/\(sid)/profiles/\(uid)").merge(["name": myName])
         var entry: [String: Any] = ["type": type]
-        if SpaceType.adultsOnly.contains(type) { entry["adults"] = true }
+        if SpaceType.adultsOnly.contains(type) {
+            entry["adults"] = true
+            if g.isFamily { entry["parents"] = true }   // Familienfinanzen: erst nur Eltern, Erwachsene per Freigabe
+        }
         if let owner { entry["owner"] = owner }
         try await db.child("groups/\(g.id)/spaceIds/\(sid)").setValue(entry)
         UserDefaults.standard.set(true, forKey: "acc.\(uid).\(sid)")
@@ -260,23 +348,56 @@ final class GroupStore {
         let now = DB.nowMs
         try await db.child("groups/\(gid)").setValue([
             "name": String(name.prefix(40)), "kind": kind.rawValue, "color": color, "by": uid, "at": now,
-            "members": [uid: ["role": "adult", "name": myName, "at": now]],
+            "members": [uid: ["role": kind == .family ? "parent" : "adult", "name": myName, "at": now]],
         ])
         try await db.child("groupIndex/\(uid)/\(gid)").setValue(true)
         return gid
     }
 
     func update(_ g: OursGroup, name: String, kind: GroupKind, color: String) {
-        db.child("groups/\(g.id)").merge(["name": String(name.prefix(40)), "kind": kind.rawValue, "color": color])
+        var upd: [String: Any] = ["name": String(name.prefix(40)), "kind": kind.rawValue, "color": color]
+        // zur Familie gemacht: ich werde Elternteil · keine Familie mehr: Eltern/Kinder werden normale Mitglieder
+        if kind == .family && !g.isFamily { upd["members/\(uid)/role"] = "parent" }
+        if kind != .family && g.isFamily { for m in g.members where m.role != .adult { upd["members/\(m.id)/role"] = "adult" } }
+        db.child("groups/\(g.id)").updateChildValues(upd)
+    }
+
+    // MARK: Familie: Personen, Kinderprofile, Freigaben
+
+    func setMember(_ m: GroupMember, in g: OursGroup, color: String?, birth: Int?) {
+        db.child("groups/\(g.id)/members/\(m.id)").merge(["color": color ?? NSNull(), "birth": birth ?? NSNull()])
+    }
+
+    @discardableResult
+    func addKid(to g: OursGroup, name: String, color: String, birth: Int?) -> String {
+        let id = "k" + DB.randomID(8).lowercased()
+        var v: [String: Any] = ["name": String(name.prefix(30)), "color": color, "by": uid, "at": DB.nowMs]
+        if let birth { v["birth"] = birth }
+        db.child("groups/\(g.id)/kids/\(id)").put(v)
+        return id
+    }
+
+    func updateKid(_ k: KidProfile, in g: OursGroup, name: String, color: String, birth: Int?) {
+        db.child("groups/\(g.id)/kids/\(k.id)").merge(["name": String(name.prefix(30)), "color": color, "birth": birth ?? NSNull()])
+    }
+
+    func setState(_ g: OursGroup, _ st: String?) { db.child("groups/\(g.id)/state").put(st) }
+
+    func removeKid(_ k: KidProfile, from g: OursGroup) { db.child("groups/\(g.id)/kids/\(k.id)").drop() }
+
+    /// Familienfinanzen auch für Erwachsene (z. B. Oma) freigeben oder nur für Eltern
+    func setParentsOnly(_ s: GroupSpace, in g: OursGroup, _ on: Bool) {
+        db.child("groups/\(g.id)/spaceIds/\(s.sid)/parents").put(on ? true : nil)
+        if on { for m in g.members where m.role == .adult { db.child("spaces/\(s.sid)/access/\(m.id)").drop() } }
     }
 
     func setRole(_ role: GroupRole, for m: GroupMember, in g: OursGroup) {
         db.child("groups/\(g.id)/members/\(m.id)/role").put(role.rawValue)
-        // Kind: Zugriff auf Bereiche nur für Erwachsene entfernen
-        if role == .child {
-            for s in g.spaces where s.adults || (s.owner != nil && s.owner != m.id) {
-                db.child("spaces/\(s.sid)/access/\(m.id)").drop()
-            }
+        // Zugriff entfernen, den die neue Rolle nicht mehr hat (Kinder: Finanzen, Erwachsene: „nur Eltern“)
+        for s in g.spaces {
+            let lose = role == .child ? (s.adults || s.parents || (s.owner != nil && s.owner != m.id && s.owner != m.kid))
+                                      : (role == .adult && g.isFamily && s.parents)
+            if lose { db.child("spaces/\(s.sid)/access/\(m.id)").drop() }
         }
     }
 
@@ -288,7 +409,7 @@ final class GroupStore {
 
     func leave(_ g: OursGroup) async throws {
         let others = g.members.filter { $0.id != uid }
-        if g.isAdult(uid), !others.isEmpty, !others.contains(where: { $0.role == .adult }) { throw GroupError.lastAdult }
+        if g.canManage(uid), !others.isEmpty, !others.contains(where: { g.canManage($0.id) }) { throw GroupError.lastAdult }
         for s in g.spaces { try? await db.child("spaces/\(s.sid)/access/\(uid)").removeValue() }
         if others.isEmpty {
             try await db.child("groups/\(g.id)").removeValue()
@@ -300,12 +421,12 @@ final class GroupStore {
 
     // MARK: Einladen und beitreten
 
-    func createInvite(for g: OursGroup, role: GroupRole) async throws -> String {
-        guard g.isAdult(uid) else { throw GroupError.notAdult }
+    func createInvite(for g: OursGroup, role: GroupRole, kid: String? = nil) async throws -> String {
+        guard g.canManage(uid) else { throw GroupError.notAdult }
         let code = DB.inviteCode()
-        try await db.child("groupInvites/\(code)").setValue([
-            "gid": g.id, "role": role.rawValue, "name": g.name, "by": uid, "exp": DB.nowMs + 7 * 864e5,
-        ])
+        var v: [String: Any] = ["gid": g.id, "role": g.isFamily ? role.rawValue : "adult", "name": g.name, "by": uid, "exp": DB.nowMs + 7 * 864e5]
+        if let kid { v["kid"] = kid; v["role"] = "child" }
+        try await db.child("groupInvites/\(code)").setValue(v)
         return code
     }
 
@@ -318,9 +439,9 @@ final class GroupStore {
         guard let gid = v["gid"] as? String, let role = v["role"] as? String else { throw GroupError.invalidCode }
         if byID[gid] != nil { throw GroupError.alreadyMember }
         guard DB.num(v["exp"]) > DB.nowMs else { throw GroupError.expired }
-        try await db.child("groups/\(gid)/members/\(uid)").setValue([
-            "role": role, "name": myName, "code": code, "at": DB.nowMs,
-        ])
+        var m: [String: Any] = ["role": role, "name": myName, "code": code, "at": DB.nowMs]
+        if let kid = v["kid"] as? String { m["kid"] = kid }
+        try await db.child("groups/\(gid)/members/\(uid)").setValue(m)
         try await db.child("groupIndex/\(uid)/\(gid)").setValue(true)
         return v["name"] as? String ?? "Gruppe"
     }
@@ -330,14 +451,14 @@ final class GroupStore {
     func detectImport() async -> [ImportCandidate] {
         guard !uid.isEmpty else { return [] }
         let used = Set(groups.flatMap { $0.spaces.map(\.sid) })
-        guard let ptr = try? await db.child("users/\(uid)/spaces").getData() else { return [] }
+        guard let ptr = await db.child("users/\(uid)/spaces").cached() else { return [] }
         let map = DB.dict(ptr.value)
         var out: [ImportCandidate] = []
         for type in SpaceType.importable {
             guard let sid = map[type] as? String, !used.contains(sid) else { continue }
-            let acc = DB.dict((try? await db.child("spaces/\(sid)/access").getData())?.value)
+            let acc = DB.dict((await db.child("spaces/\(sid)/access").cached())?.value)
             guard acc[uid] != nil else { continue }
-            let prof = DB.dict((try? await db.child("spaces/\(sid)/profiles").getData())?.value)
+            let prof = DB.dict((await db.child("spaces/\(sid)/profiles").cached())?.value)
             var people: [String: String] = [:]
             for id in acc.keys { people[id] = (DB.dict(prof[id])["name"] as? String) ?? (id == uid ? myName : "Mitglied") }
             out.append(ImportCandidate(type: type, sid: sid, people: people))
@@ -351,7 +472,7 @@ final class GroupStore {
         guard let gid = db.child("groups").childByAutoId().key else { return }
         let now = DB.nowMs
         var members: [String: Any] = [:]
-        for (id, n) in people { members[id] = ["role": "adult", "name": n, "at": now] }
+        for (id, n) in people { members[id] = ["role": kind == .family && id == uid ? "parent" : "adult", "name": n, "at": now] }
         var spaces: [String: Any] = [:]
         for c in list {
             var e: [String: Any] = ["type": c.type]

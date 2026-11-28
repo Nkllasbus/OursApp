@@ -216,7 +216,7 @@ final class FoodStore {
         observe(db.child("users/\(uid)/body")) { [weak self] v in
             self?.body = BodyInfo.parse(v); self?.bodyLoaded = true
         }
-        if let s = try? await db.child("users/\(uid)/spaces/recipes").getData(), let rsid = s.value as? String {
+        if let s = await db.child("users/\(uid)/spaces/recipes").cached(), let rsid = s.value as? String {
             recipeSid = rsid
             observe(db.child("spaces/\(rsid)/recipes")) { [weak self] v in
                 self?.recipes = DB.dict(v).compactMap { id, raw in
@@ -232,6 +232,7 @@ final class FoodStore {
     }
 
     private func observe(_ q: DatabaseQuery, _ f: @escaping @MainActor (Any?) -> Void) {
+        q.keepSynced(true)
         let h = q.observe(.value) { snap in
             let v = snap.value
             Task { @MainActor in f(v) }
@@ -333,7 +334,7 @@ final class FoodStore {
     func moveTo(di: String, from: String, to: String, _ m: MealEntry) {
         guard from != to else { return }
         Task {
-            guard let snap = try? await ref(di, from, m.id).getData(), let v = snap.value, !(v is NSNull) else { return }
+            guard let snap = await ref(di, from, m.id).cached(), let v = snap.value, !(v is NSNull) else { return }
             ref(di, to, m.id).put(v)
             ref(di, from, m.id).drop()
         }

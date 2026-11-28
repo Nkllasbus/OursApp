@@ -60,8 +60,8 @@ enum Notifier {
     static func refreshGym(uid: String) async {
         guard gymOn else { replace("notify.gymIDs", []); return }
         let db = DB.root
-        guard let sid = (try? await db.child("users/\(uid)/spaces/gym").getData())?.value as? String, !sid.isEmpty,
-              let snap = try? await db.child("spaces/\(sid)").getData() else { return }
+        guard let sid = (await db.child("users/\(uid)/spaces/gym").cached())?.value as? String, !sid.isEmpty,
+              let snap = await db.child("spaces/\(sid)").cached() else { return }
         let v = DB.dict(snap.value)
         let plan = DB.dict(v["workouts"]).compactMap { PlanEntry.parse($0.key, $0.value) }
         let names = DB.dict(v["templates"]).compactMap { k, x in WorkoutTemplate.parse(k, x).map { (k, $0) } }
@@ -105,7 +105,7 @@ enum Notifier {
     static func refreshFood(uid: String) async {
         guard foodOn else { replace("notify.foodIDs", []); return }
         let from = Gym.iso(Date()), to = Gym.iso(Calendar.current.date(byAdding: .day, value: 7, to: Date())!)
-        let snap = try? await DB.root.child("users/\(uid)/meals").queryOrderedByKey().queryStarting(atValue: from).queryEnding(atValue: to).getData()
+        let snap = await DB.root.child("users/\(uid)/meals").queryOrderedByKey().queryStarting(atValue: from).queryEnding(atValue: to).cached()
         var filled: Set<String> = []
         for (di, slots) in DB.dict(snap?.value) { for (sl, items) in DB.dict(slots) where !DB.dict(items).isEmpty { filled.insert("\(di)|\(sl)") } }
         scheduleFood(filled: filled)

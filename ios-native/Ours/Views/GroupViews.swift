@@ -114,10 +114,13 @@ struct GroupDetailView: View {
     @State private var confirmLeave = false
     @State private var removing: GroupMember?
     @State private var errorText: String?
+    @State private var editMember: GroupMember?
+    @State private var editKid: KidProfile?
+    @State private var newKid = false
 
     var body: some View {
         if let g = store.group(gid) {
-            let adult = g.isAdult(store.uid)
+            let adult = g.canManage(store.uid)
             List {
                 Section {
                     VStack(spacing: 8) {
@@ -132,7 +135,10 @@ struct GroupDetailView: View {
 
                 Section {
                     ForEach(g.sortedMembers) { m in
-                        MemberRow(member: m, isMe: m.id == store.uid)
+                        Button { if adult || m.id == store.uid { editMember = m } } label: {
+                            MemberRow(member: m, group: g, isMe: m.id == store.uid)
+                        }
+                        .buttonStyle(.plain)
                             .swipeActions(edge: .trailing) {
                                 if adult && m.id != store.uid {
                                     Button("Entfernen", role: .destructive) { removing = m }
@@ -140,24 +146,41 @@ struct GroupDetailView: View {
                             }
                             .contextMenu {
                                 if adult && m.id != store.uid {
-                                    if m.role == .child {
-                                        Button("Zu Erwachsenen machen", systemImage: "person.fill") { store.setRole(.adult, for: m, in: g) }
-                                    } else {
-                                        Button("Zu Kind machen", systemImage: "figure.child") { store.setRole(.child, for: m, in: g) }
+                                    if g.isFamily {
+                                        ForEach(GroupRole.allCases.filter { $0 != m.role }) { r in
+                                            Button("Zu \(r == .parent ? "Elternteil" : r == .adult ? "Erwachsenem" : "Kind") machen", systemImage: r.symbol) { store.setRole(r, for: m, in: g) }
+                                        }
                                     }
                                     Button("Aus Gruppe entfernen", systemImage: "person.fill.xmark", role: .destructive) { removing = m }
                                 }
                             }
                     }
+                    if g.isFamily {
+                        let linked = Set(g.members.compactMap(\.kid))
+                        ForEach(g.kids.filter { !linked.contains($0.id) }) { k in
+                            Button { if adult { editKid = k } } label: { KidRow(kid: k) }
+                                .buttonStyle(.plain)
+                                .swipeActions(edge: .trailing) {
+                                    if adult { Button("Löschen", role: .destructive) { store.removeKid(k, from: g) } }
+                                }
+                        }
+                    }
                     if adult {
                         Button { showInvite = true } label: {
-                            Label("Mitglied einladen", systemImage: "person.badge.plus")
+                            Label(g.isFamily ? "Jemanden einladen" : "Mitglied einladen", systemImage: "person.badge.plus")
+                        }
+                        if g.isFamily {
+                            Button { newKid = true } label: { Label("Kind ohne eigenes Handy hinzufügen", systemImage: "figure.child") }
                         }
                     }
                 } header: {
-                    Text("Mitglieder")
+                    Text(g.isFamily ? "Familie" : "Mitglieder")
                 } footer: {
-                    Text(adult ? "Halte ein Mitglied gedrückt, um die Rolle zu ändern. Kinder sehen keine gemeinsamen Finanzen." : "Mitglieder verwalten können nur Erwachsene.")
+                    if g.isFamily {
+                        Text(adult ? "Tippe auf eine Person für Farbe und Geburtsjahr, halte gedrückt für die Rolle. Kinder sehen keine Familienfinanzen; unter 12 Jahren können sie nur ansehen. Ein Kind ohne Handy bekommt später per Code ein eigenes Konto – alles bleibt erhalten." : "Die Familie verwalten können nur Eltern.")
+                    } else {
+                        Text("In \(g.kind == .couple ? "eurem Paar" : g.kind == .flat ? "eurer WG" : "eurer Freundesgruppe") sind alle gleichberechtigt.")
+                    }
                 }
 
                 Section("Gemeinsam") {
@@ -167,7 +190,16 @@ struct GroupDetailView: View {
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                     ForEach(visible) { s in
-                        Label(spaceTitle(s, in: g), systemImage: SpaceType.symbol[s.type] ?? "square.grid.2x2")
+                        if g.isFamily && s.adults && g.canManage(store.uid) {
+                            Toggle(isOn: Binding(get: { !s.parents }, set: { store.setParentsOnly(s, in: g, !$0) })) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Label(spaceTitle(s, in: g), systemImage: SpaceType.symbol[s.type] ?? "square.grid.2x2")
+                                    Text("Auch für Erwachsene (nicht nur Eltern)").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        } else {
+                            Label(spaceTitle(s, in: g), systemImage: SpaceType.symbol[s.type] ?? "square.grid.2x2")
+                        }
                     }
                 }
 
@@ -182,6 +214,9 @@ struct GroupDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showInvite) { InviteSheet(group: g) }
             .sheet(isPresented: $showEdit) { GroupEditSheet(group: g) }
+            .sheet(item: $editMember) { m in PersonSheet(group: g, member: m, kid: nil) }
+            .sheet(item: $editKid) { k in PersonSheet(group: g, member: nil, kid: k) }
+            .sheet(isPresented: $newKid) { PersonSheet(group: g, member: nil, kid: nil) }
             .confirmationDialog("„\(g.name)“ verlassen?", isPresented: $confirmLeave, titleVisibility: .visible) {
                 Button("Verlassen", role: .destructive) {
                     Task {
@@ -217,19 +252,164 @@ struct GroupDetailView: View {
 
 struct MemberRow: View {
     let member: GroupMember
+    let group: OursGroup
     let isMe: Bool
 
     var body: some View {
+        let p = group.person(member.id)
         HStack(spacing: 12) {
-            Avatar(name: member.name, size: 38)
-            Text(member.name + (isMe ? " (du)" : ""))
+            PersonDot(name: member.name, color: group.isFamily ? (p?.color ?? .gray) : nil, size: 38)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(member.name + (isMe ? " (du)" : "")).foregroundStyle(.primary)
+                if group.isFamily, let a = p?.age { Text("\(a) Jahre").font(.caption).foregroundStyle(.secondary) }
+            }
             Spacer()
-            Text(member.role.label)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(member.role == .adult ? Color.accentColor : Color.orange)
-                .padding(.horizontal, 9).padding(.vertical, 4)
-                .background((member.role == .adult ? Color.accentColor : Color.orange).opacity(0.12), in: Capsule())
+            if group.isFamily {
+                let c: Color = member.role == .parent ? .accentColor : member.role == .adult ? .teal : .orange
+                Text(member.role.label(group.kind))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(c)
+                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .background(c.opacity(0.12), in: Capsule())
+            }
         }
+        .contentShape(Rectangle())
+    }
+}
+
+struct KidRow: View {
+    let kid: KidProfile
+    var body: some View {
+        HStack(spacing: 12) {
+            PersonDot(name: kid.name, color: Color(hexString: kid.color ?? OursGroup.personColor(kid.id)), size: 38)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(kid.name).foregroundStyle(.primary)
+                Text((kid.birth.map { "\(Calendar.current.component(.year, from: Date()) - $0) Jahre · " } ?? "") + "ohne eigenes Handy").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text("Kind").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                .padding(.horizontal, 9).padding(.vertical, 4).background(Color.orange.opacity(0.12), in: Capsule())
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// runder Kreis mit Initialen in der Farbe der Person
+struct PersonDot: View {
+    let name: String
+    let color: Color?
+    var size: CGFloat = 30
+    var body: some View {
+        if let color {
+            Text(String(name.split(separator: " ").prefix(2).compactMap(\.first)).uppercased())
+                .font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: size, height: size).background(color.gradient, in: Circle())
+        } else {
+            Avatar(name: name, size: size)
+        }
+    }
+}
+
+/// Person bearbeiten: Farbe, Geburtsjahr; Kinderprofil anlegen und per Code mit einem Konto verbinden
+struct PersonSheet: View {
+    let group: OursGroup
+    let member: GroupMember?
+    let kid: KidProfile?
+    @Environment(GroupStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var color = OursGroup.palette[0]
+    @State private var birth = ""
+    @State private var filled = false
+    @State private var code: String?
+    @State private var busy = false
+
+    private var isNew: Bool { member == nil && kid == nil }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack { Spacer(); PersonDot(name: name.isEmpty ? "?" : name, color: Color(hexString: color), size: 76); Spacer() }
+                        .listRowBackground(Color.clear)
+                }
+                Section {
+                    if member == nil { TextField("Name", text: $name) } else { LabeledContent("Name", value: name) }
+                    HStack {
+                        Text("Geburtsjahr")
+                        Spacer()
+                        TextField("z. B. 2016", text: $birth).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(maxWidth: 100)
+                    }
+                } footer: {
+                    Text("Das Geburtsjahr brauchen wir für Kinder: unter 12 Jahren können sie in Ours nur ansehen, nichts anlegen.")
+                }
+                Section("Farbe im Kalender") {
+                    HStack(spacing: 12) {
+                        ForEach(OursGroup.palette, id: \.self) { hex in
+                            Circle().fill(Color(hexString: hex)).frame(width: 30, height: 30)
+                                .overlay(Circle().stroke(Color.primary.opacity(color == hex ? 0.55 : 0), lineWidth: 3).padding(-4))
+                                .onTapGesture { color = hex }
+                        }
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                if let kid {
+                    Section {
+                        if let code {
+                            VStack(spacing: 8) {
+                                Text(code).font(.system(size: 30, weight: .bold, design: .monospaced)).tracking(3).textSelection(.enabled)
+                                ShareLink(item: "Dein Ours-Konto für „\(group.name)“: Öffne Ours, melde dich an und gib unter „Du → Gruppen → Mit Code beitreten“ diesen Code ein: \(code)\n\nOder tippe hier: ours://join/\(code)") {
+                                    Label("Teilen", systemImage: "square.and.arrow.up")
+                                }
+                                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                            }
+                            .frame(maxWidth: .infinity).padding(.vertical, 6)
+                        } else {
+                            Button {
+                                busy = true
+                                Task { code = try? await store.createInvite(for: group, role: .child, kid: kid.id); busy = false }
+                            } label: { Label("\(kid.name) bekommt ein eigenes Handy", systemImage: "iphone.gen3") }
+                            .disabled(busy)
+                        }
+                    } footer: {
+                        Text("Mit dem Code meldet sich \(kid.name) mit einem eigenen Konto an. Termine, Aufgaben und Taschengeld bleiben erhalten.")
+                    }
+                }
+            }
+            .navigationTitle(isNew ? "Kind hinzufügen" : name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isNew ? "Hinzufügen" : "Sichern") { save() }.bold()
+                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .sensoryFeedback(.selection, trigger: color)
+            .onAppear {
+                guard !filled else { return }
+                filled = true
+                if let m = member {
+                    let p = group.person(m.id)
+                    name = m.name; color = p?.colorHex ?? OursGroup.personColor(m.id); birth = p?.birth.map(String.init) ?? ""
+                } else if let k = kid {
+                    name = k.name; color = k.color ?? OursGroup.personColor(k.id); birth = k.birth.map(String.init) ?? ""
+                } else {
+                    let used = Set(group.persons.map(\.colorHex))
+                    color = OursGroup.palette.first { !used.contains($0) } ?? OursGroup.palette[group.persons.count % OursGroup.palette.count]
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func save() {
+        let b = Int(birth).flatMap { $0 > 1900 && $0 <= Calendar.current.component(.year, from: Date()) ? $0 : nil }
+        let n = name.trimmingCharacters(in: .whitespaces)
+        if let m = member { store.setMember(m, in: group, color: color, birth: b) }
+        else if let k = kid { store.updateKid(k, in: group, name: n, color: color, birth: b) }
+        else { store.addKid(to: group, name: n, color: color, birth: b) }
+        dismiss()
     }
 }
 
@@ -317,7 +497,7 @@ struct InviteSheet: View {
     let group: OursGroup
     @Environment(GroupStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var role: GroupRole = .adult
+    @State private var role: GroupRole = .parent
     @State private var code: String?
     @State private var busy = false
     @State private var errorText: String?
@@ -331,16 +511,24 @@ struct InviteSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Picker("Rolle", selection: $role) {
-                        ForEach(GroupRole.allCases) { Text($0.label).tag($0) }
+                if group.isFamily {
+                    Section {
+                        Picker("Rolle", selection: $role) {
+                            ForEach(GroupRole.allCases) { Text($0.label(.family)).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: role) { code = nil }
+                    } header: {
+                        Text("Als was einladen?")
+                    } footer: {
+                        Text(role == .parent ? "Eltern sehen und verwalten alles in der Familie, auch Finanzen und Taschengeld."
+                             : role == .adult ? "Erwachsene (z. B. Oma, große Geschwister) sehen Kalender, Listen und Aufgaben. Familienfinanzen nur, wenn ihr sie freigebt."
+                             : "Kinder sehen Kalender, Einkaufslisten und Aufgaben, aber keine Familienfinanzen. Hat dein Kind schon ein Profil ohne Handy, tippe lieber dort auf „bekommt ein eigenes Handy“.")
                     }
-                    .pickerStyle(.segmented)
-                    .onChange(of: role) { code = nil }
-                } header: {
-                    Text("Als was einladen?")
-                } footer: {
-                    Text(role == .adult ? "Erwachsene sehen und verwalten alles in der Gruppe." : "Kinder sehen Kalender, Einkaufslisten und Haushalt, aber keine gemeinsamen Finanzen. Sie bekommen später ein eigenes Konto mit Taschengeld.")
+                } else {
+                    Section {
+                        Text("Wer mit dem Code beitritt, ist gleichberechtigtes Mitglied von „\(group.name)“.").foregroundStyle(.secondary)
+                    }
                 }
 
                 if let code {
@@ -392,7 +580,7 @@ struct InviteSheet: View {
     private func make() {
         busy = true; errorText = nil
         Task {
-            do { code = try await store.createInvite(for: group, role: role) }
+            do { code = try await store.createInvite(for: group, role: group.isFamily ? role : .adult) }
             catch { errorText = error.localizedDescription }
             busy = false
         }
@@ -430,7 +618,7 @@ struct JoinGroupSheet: View {
                             .autocorrectionDisabled()
                             .onSubmit(join)
                     } footer: {
-                        Text("Den Code bekommst du von einem Erwachsenen der Gruppe.")
+                        Text("Den Code bekommst du von jemandem aus der Gruppe.")
                     }
                     if let errorText { Section { Text(errorText).foregroundStyle(.red) } }
                 }
@@ -491,7 +679,7 @@ struct ImportSheet: View {
                 } header: {
                     Text("Diese Bereiche übernehmen")
                 } footer: {
-                    Text("Alle Personen, mit denen du diese Bereiche schon teilst, kommen als Erwachsene in die Gruppe. Eure Daten bleiben, wie sie sind.")
+                    Text("Alle Personen, mit denen du diese Bereiche schon teilst, kommen in die Gruppe. Eure Daten bleiben, wie sie sind.")
                 }
                 Section("Gruppe") {
                     Picker("Art", selection: $kind) {
