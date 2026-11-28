@@ -7,7 +7,8 @@ struct DayView: View {
     @State private var day = ""
     @State private var newEvent: NewEventRef?
     @State private var dragX: CGFloat = 0
-    private let hourHeight: CGFloat = 54
+    @State private var hourHeight: CGFloat = CGFloat(UserDefaults.standard.double(forKey: "cal.hourH") == 0 ? 54 : UserDefaults.standard.double(forKey: "cal.hourH"))
+    @State private var pinchBase: CGFloat?
 
     var body: some View {
         let items = store.items(on: day.isEmpty ? initialDay : day)
@@ -82,6 +83,15 @@ struct DayView: View {
                     .padding(.top, 10)
                     .padding(.bottom, 30)
                 }
+                // mit zwei Fingern die Zeitleiste strecken oder stauchen (wie im iPhone-Kalender)
+                .simultaneousGesture(
+                    MagnifyGesture()
+                        .onChanged { v in
+                            if pinchBase == nil { pinchBase = hourHeight }
+                            hourHeight = min(160, max(28, (pinchBase ?? hourHeight) * v.magnification))
+                        }
+                        .onEnded { _ in pinchBase = nil; UserDefaults.standard.set(Double(hourHeight), forKey: "cal.hourH") }
+                )
                 .onAppear { proxy.scrollTo(max(0, (timed.first.map { Calendar.current.component(.hour, from: $0.start) } ?? Calendar.current.component(.hour, from: Date())) - 1), anchor: .top) }
             }
         }

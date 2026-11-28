@@ -13,6 +13,9 @@ struct CalendarView: View {
     @State private var showCalendars = false
     @State private var scrollTarget: String?
     @State private var creating = false
+    @State private var yearLevel = false
+    @State private var focusYear = Calendar.current.component(.year, from: Date())
+    @Namespace private var ns
 
     var body: some View {
         Group {
@@ -29,14 +32,30 @@ struct CalendarView: View {
                 }
             } else if listMode {
                 CalListView(store: store)
+            } else if yearLevel {
+                YearView(store: store, focusYear: focusYear) { m in
+                    scrollTarget = String(Gym.iso(m).prefix(7))
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { yearLevel = false }
+                }
+                .transition(.scale(scale: 1.6).combined(with: .opacity))
             } else {
-                MonthScrollView(store: store, scrollTarget: $scrollTarget)
+                MonthScrollView(store: store, scrollTarget: $scrollTarget, ns: ns) {
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { yearLevel = true }
+                }
+                .transition(.scale(scale: 0.55).combined(with: .opacity))
             }
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .tint(Color(.systemRed))
         .toolbar {
+            if !listMode && !yearLevel {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { yearLevel = true }
+                    } label: { Label(String(focusYear), systemImage: "chevron.left").labelStyle(.titleAndIcon) }
+                }
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { listMode.toggle(); UserDefaults.standard.set(listMode, forKey: "cal.list") } label: {
                     Image(systemName: listMode ? "calendar" : "list.bullet")
@@ -45,12 +64,16 @@ struct CalendarView: View {
                     .disabled(store.calendars.isEmpty)
             }
             ToolbarItemGroup(placement: .bottomBar) {
-                Button("Heute") { listMode = false; scrollTarget = String(Gym.iso(Date()).prefix(7)) }
+                Button("Heute") {
+                    listMode = false
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { yearLevel = false }
+                    scrollTarget = String(Gym.iso(Date()).prefix(7))
+                }
                 Spacer()
                 Button("Kalender") { showCalendars = true }
             }
         }
-        .navigationDestination(for: CalDayRef.self) { r in DayView(store: store, initialDay: r.day) }
+        .navigationDestination(for: CalDayRef.self) { r in DayView(store: store, initialDay: r.day).zoomDestination(r.day, ns) }
         .navigationDestination(for: DayItem.self) { i in EventDetailView(store: store, item: i) }
         .sheet(item: $newEvent) { r in EventEditView(store: store, event: nil, day: r.day, minute: r.minute) }
         .sheet(isPresented: $showCalendars) { CalendarsSheet(store: store) }
@@ -64,21 +87,97 @@ struct CalendarView: View {
 
 struct NewEventRef: Identifiable { let id = UUID(); let day: String; let minute: Int? }
 
-// MARK: - Monatsansicht (fortlaufend wie im iPhone-Kalender)
+// MARK: - Zoom-Hilfen (echter iOS-Zoom-Übergang ab iOS 18)
+
+extension View {
+    @ViewBuilder func zoomSource(_ id: String, _ ns: Namespace.ID) -> some View {
+        if #available(iOS 18.0, *) { self.matchedTransitionSource(id: id, in: ns) } else { self }
+    }
+    @ViewBuilder func zoomDestination(_ id: String, _ ns: Namespace.ID) -> some View {
+        if #available(iOS 18.0, *) { self.navigationTransition(.zoom(sourceID: id, in: ns)) } else { self }
+    }
+}
+
+// MARK: - Jahresansicht
+
+struct YearView: View {
+    let store: CalStore
+    let focusYear: Int
+    let open: (Date) -> Void
+    private let cols = Array(repeating: GridItem(.flexible(), spacing: 14), count: 3)
+
+    var body: some View {
+        let cal = Calendar.current, thisYear = cal.component(.year, from: Date())
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 26) {
+                    ForEach((thisYear - 3)...(thisYear + 3), id: \.self) { y in
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(String(y)).font(.system(size: 34, weight: .bold))
+                                .foregroundStyle(y == thisYear ? Color(.systemRed) : Color.primary)
+                            Divider()
+                            LazyVGrid(columns: cols, alignment: .leading, spacing: 18) {
+                                ForEach(1...12, id: \.self) { m in
+                                    let d = cal.date(from: DateComponents(year: y, month: m, day: 1))!
+                                    Button { open(d) } label: { MiniMonth(month: d) }.buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .id(y)
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+            }
+            .onAppear { proxy.scrollTo(focusYear, anchor: .top) }
+        }
+    }
+}
+
+struct MiniMonth: View {
+    let month: Date
+
+    var body: some View {
+        let cal = Calendar.current
+        let days = cal.range(of: .day, in: .month, for: month)!.count
+        let lead = (cal.component(.weekday, from: month) + 5) % 7
+        let current = cal.isDate(month, equalTo: Date(), toGranularity: .month)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(month.formatted(.dateTime.month(.wide))).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(current ? Color(.systemRed) : Color.primary)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
+                ForEach(0..<lead, id: \.self) { _ in Text(" ").font(.system(size: 8)) }
+                ForEach(1...days, id: \.self) { d in
+                    let today = current && cal.component(.day, from: Date()) == d
+                    Text("\(d)").font(.system(size: 8, weight: today ? .bold : .regular))
+                        .foregroundStyle(today ? Color.white : Color.primary)
+                        .frame(width: 12, height: 12)
+                        .background(today ? Color(.systemRed) : Color.clear, in: Circle())
+                }
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Monatsansicht (fortlaufend, mit zwei Fingern zoomen wie im iPhone-Kalender)
 
 struct MonthScrollView: View {
     let store: CalStore
     @Binding var scrollTarget: String?
+    let ns: Namespace.ID
+    let zoomOut: () -> Void
+    @State private var rowHeight: CGFloat = CGFloat(UserDefaults.standard.double(forKey: "cal.rowH") == 0 ? 58 : UserDefaults.standard.double(forKey: "cal.rowH"))
+    @State private var pinchBase: CGFloat?
     private let months: [Date] = {
         let cal = Calendar.current
         let first = cal.date(from: cal.dateComponents([.year, .month], from: Date()))!
-        return (-12...24).map { cal.date(byAdding: .month, value: $0, to: first)! }
+        return (-24...36).map { cal.date(byAdding: .month, value: $0, to: first)! }
     }()
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                ForEach(["M", "D", "M", "D", "F", "S", "S"].indices, id: \.self) { i in
+                ForEach(0..<7, id: \.self) { i in
                     Text(["M", "D", "M", "D", "F", "S", "S"][i]).font(.caption2.weight(.semibold))
                         .foregroundStyle(i >= 5 ? Color.secondary : Color.primary).frame(maxWidth: .infinity)
                 }
@@ -90,23 +189,42 @@ struct MonthScrollView: View {
                 ScrollView {
                     LazyVStack(spacing: 18) {
                         ForEach(months, id: \.self) { m in
-                            MonthBlock(store: store, month: m).id(Gym.iso(m).prefix(7).description)
+                            MonthBlock(store: store, month: m, rowHeight: rowHeight, ns: ns).id(String(Gym.iso(m).prefix(7)))
                         }
                     }
                     .padding(.vertical, 10)
                 }
-                .onAppear { proxy.scrollTo(String(Gym.iso(Date()).prefix(7)), anchor: .top) }
+                .onAppear { proxy.scrollTo(scrollTarget ?? String(Gym.iso(Date()).prefix(7)), anchor: .top); scrollTarget = nil }
                 .onChange(of: scrollTarget) {
-                    if let t = scrollTarget { withAnimation { proxy.scrollTo(t, anchor: .top) }; scrollTarget = nil }
+                    if let t = scrollTarget { withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { proxy.scrollTo(t, anchor: .top) }; scrollTarget = nil }
                 }
             }
         }
+        .simultaneousGesture(
+            MagnifyGesture()
+                .onChanged { v in
+                    let base = pinchBase ?? rowHeight
+                    if pinchBase == nil { pinchBase = rowHeight }
+                    rowHeight = min(150, max(46, base * v.magnification))
+                }
+                .onEnded { v in
+                    let base = pinchBase ?? rowHeight
+                    pinchBase = nil
+                    UserDefaults.standard.set(Double(rowHeight), forKey: "cal.rowH")
+                    // weit zusammengezogen: in die Jahresansicht
+                    if base * v.magnification < 40 { zoomOut() }
+                }
+        )
+        .animation(.interactiveSpring(response: 0.25, dampingFraction: 0.86), value: rowHeight)
+        .sensoryFeedback(.impact(weight: .light), trigger: rowHeight > 90)
     }
 }
 
 struct MonthBlock: View {
     let store: CalStore
     let month: Date
+    let rowHeight: CGFloat
+    let ns: Namespace.ID
 
     var body: some View {
         let cal = Calendar.current
@@ -114,18 +232,24 @@ struct MonthBlock: View {
         let lead = (cal.component(.weekday, from: month) + 5) % 7
         let isThisYear = cal.component(.year, from: month) == cal.component(.year, from: Date())
         let isThisMonth = cal.isDate(month, equalTo: Date(), toGranularity: .month)
+        let colW = UIScreen.main.bounds.width / 7
         VStack(alignment: .leading, spacing: 6) {
+            // Monatsname über dem 1. (wie im iPhone), aber immer einzeilig
             Text(month.formatted(isThisYear ? .dateTime.month(.wide) : .dateTime.month(.wide).year()))
                 .font(.title2.bold())
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(isThisMonth ? Color(.systemRed) : Color.primary)
-                .padding(.leading, CGFloat(lead) * (UIScreen.main.bounds.width / 7) + 12)
+                .padding(.leading, min(CGFloat(lead) * colW + colW / 2 - 12, UIScreen.main.bounds.width - 190))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
-                ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(height: 56) }
+                ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(height: rowHeight) }
                 ForEach(1...days, id: \.self) { d in
                     let date = cal.date(byAdding: .day, value: d - 1, to: month)!
                     let di = Gym.iso(date)
                     NavigationLink(value: CalDayRef(day: di)) {
-                        DayCell(day: d, isToday: cal.isDateInToday(date), weekend: (lead + d - 1) % 7 >= 5, dots: store.hasItems(on: di))
+                        DayCell(day: d, isToday: cal.isDateInToday(date), weekend: (lead + d - 1) % 7 >= 5, height: rowHeight,
+                                items: rowHeight > 84 ? store.items(on: di) : [], dots: rowHeight > 84 ? [] : store.hasItems(on: di))
+                            .zoomSource(di, ns)
                     }
                     .buttonStyle(.plain)
                 }
@@ -138,24 +262,42 @@ struct DayCell: View {
     let day: Int
     let isToday: Bool
     let weekend: Bool
+    let height: CGFloat
+    let items: [DayItem]
     let dots: [Color]
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 3) {
             Divider()
             Text("\(day)")
-                .font(.system(size: 18, weight: isToday ? .semibold : .regular))
+                .font(.system(size: 17, weight: isToday ? .semibold : .regular))
                 .foregroundStyle(isToday ? Color.white : (weekend ? Color.secondary : Color.primary))
-                .frame(width: 32, height: 32)
+                .frame(width: 30, height: 30)
                 .background(isToday ? Color(.systemRed) : Color.clear, in: Circle())
-            HStack(spacing: 3) {
-                ForEach(dots.indices, id: \.self) { i in Circle().fill(dots[i]).frame(width: 6, height: 6) }
+            if items.isEmpty {
+                HStack(spacing: 3) {
+                    ForEach(dots.indices, id: \.self) { i in Circle().fill(dots[i]).frame(width: 6, height: 6) }
+                }
+                .frame(height: 6)
+            } else {
+                // vergrößert: Termin-Titel wie im iPhone-Kalender
+                let fit = max(1, Int((height - 42) / 15))
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(items.prefix(fit)) { i in
+                        Text(i.title).font(.system(size: 10, weight: .medium)).lineLimit(1)
+                            .padding(.horizontal, 3).frame(maxWidth: .infinity, alignment: .leading)
+                            .foregroundStyle(i.allDay ? Color.white : i.color)
+                            .background(i.allDay ? i.color : i.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 3))
+                    }
+                    if items.count > fit { Text("+\(items.count - fit)").font(.system(size: 9)).foregroundStyle(.secondary) }
+                }
+                .padding(.horizontal, 1)
             }
-            .frame(height: 6)
             Spacer(minLength: 0)
         }
-        .frame(height: 56)
+        .frame(height: height)
         .contentShape(Rectangle())
+        .transition(.opacity)
     }
 }
 
