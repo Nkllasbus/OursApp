@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Die Bereiche von Ours (Dateideen und Mail vorerst entfernt) mit Farbe und Symbol (gleiche Farben wie auf der Webseite)
+/// Die Bereiche von Ours (Dateideen vorerst entfernt) mit Farbe und Symbol (gleiche Farben wie auf der Webseite)
 enum OursPage: String, CaseIterable, Identifiable {
-    case recipes, chores, budget, gym, calendar, trips
+    case calendar, mail, recipes, chores, budget, gym, trips
 
     var id: String { rawValue }
 
@@ -14,6 +14,7 @@ enum OursPage: String, CaseIterable, Identifiable {
         case .gym: "Gym"
         case .calendar: "Kalender"
         case .trips: "Reisen"
+        case .mail: "Mail"
         }
     }
 
@@ -25,6 +26,7 @@ enum OursPage: String, CaseIterable, Identifiable {
         case .gym: "Plan & Training"
         case .calendar: "Gemeinsame Termine"
         case .trips: "Packliste & Plan"
+        case .mail: "Übersichtlich sortiert"
         }
     }
 
@@ -36,6 +38,7 @@ enum OursPage: String, CaseIterable, Identifiable {
         case .gym: "dumbbell.fill"
         case .calendar: "calendar"
         case .trips: "airplane"
+        case .mail: "envelope.fill"
         }
     }
 
@@ -47,6 +50,7 @@ enum OursPage: String, CaseIterable, Identifiable {
         case .gym: Color(hex: 0x5A5BB8)
         case .calendar: Color(hex: 0xCF4B42)
         case .trips: Color(hex: 0x25A199)
+        case .mail: Color(hex: 0x2F72C4)
         }
     }
 }

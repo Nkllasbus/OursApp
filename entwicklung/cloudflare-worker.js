@@ -21,6 +21,7 @@
 // - mode "fin-sync": Kontostände und Umsätze abrufen (nur lesen)
 // - mode "fin-end": Verbindung zur Bank wieder trennen
 // - mode "fin-cat": Umsätze automatisch Kategorien zuordnen (Claude)
+// - mode "mail-sort": Mails den Mail-Gruppen der App zuordnen (Claude, nur Absender/Betreff/Vorschau, braucht Firebase-Login)
 // Jede fin-Anfrage braucht ein gültiges Firebase-Login (ID-Token), sonst wird sie abgelehnt.
 //   EB_APP_ID          (Typ "Text")    Application ID aus dem Enable-Banking-Control-Panel
 //   EB_PRIVATE_KEY     (Typ "Secret")  privater Schlüssel der Anwendung (kompletter Inhalt der .pem-Datei)
@@ -118,6 +119,11 @@ export default {
     if (String(body.mode || "").startsWith("push-")) {
       try { return reply(200, await pushApi(env, body)); }
       catch (e) { return reply(e.status || 502, { error: e.message || "Mitteilungen haben nicht geklappt." }); }
+    }
+
+    if (body.mode === "mail-sort") {
+      try { return reply(200, await mailSort(env, body)); }
+      catch (e) { return reply(e.status || 502, { error: e.message || "Sortieren hat nicht geklappt." }); }
     }
 
     if (String(body.mode || "").startsWith("fin-")) {
@@ -697,6 +703,26 @@ Lieber "Sonstiges" als eine falsche Kategorie.`;
     return { cats: items.map((_, i) => (list[i] && list[i].cat) || "Sonstiges"), sure: items.map((_, i) => !!(list[i] && list[i].sure)) };
   }
   throw fail(400, "Unbekannte Anfrage.");
+}
+
+/* ---------- Mails in Gruppen sortieren (Claude) ---------- */
+// Bekommt nur Absender, Betreff und eine kurze Vorschau, nie den ganzen Text. Nur klare Fälle werden einsortiert.
+async function mailSort(env, body) {
+  await verifyFirebase(body.token);
+  if (!env.ANTHROPIC_API_KEY) throw fail(500, "Der Claude-Schlüssel fehlt in Cloudflare.");
+  const groups = (Array.isArray(body.groups) ? body.groups : []).slice(0, 30).map(g => ({ id: String(g.id || "").slice(0, 40), name: String(g.name || "").slice(0, 40), hint: String(g.hint || "").slice(0, 200) })).filter(g => g.id);
+  const items = (Array.isArray(body.items) ? body.items : []).slice(0, 50).map(x => ({ f: String(x.from || "").slice(0, 120), s: String(x.subject || "").slice(0, 160), p: String(x.snippet || "").slice(0, 200) }));
+  if (!groups.length || !items.length) return { groups: [] };
+  const ids = groups.map(g => g.id).concat(["none"]);
+  const schema = { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array",
+    items: { type: "object", additionalProperties: false, required: ["group", "sure"], properties: { group: { type: "string", enum: ids }, sure: { type: "boolean" } } } } } };
+  const system = `Du sortierst E-Mails in die Gruppen einer Person. Für jede Mail in derselben Reihenfolge genau eine Gruppen-ID oder "none" und ob du dir sicher bist.
+Gruppen (ID: Name – Beschreibung):
+${groups.map(g => `${g.id}: ${g.name}${g.hint ? " – " + g.hint : ""}`).join("\n")}
+Sei vorsichtig: sure = true nur, wenn die Mail eindeutig zu genau einer Gruppe passt. Persönliche Mails von Menschen, Unklares oder mehrere passende Gruppen: "none".`;
+  const out = await callClaude(env.ANTHROPIC_API_KEY, system, items.map((x, i) => `${i + 1}. Von: ${x.f} | Betreff: ${x.s} | Vorschau: ${x.p}`).join("\n"), schema);
+  const list = Array.isArray(out.items) ? out.items : [];
+  return { groups: items.map((_, i) => { const r = list[i]; return r && r.sure && r.group !== "none" ? r.group : null; }) };
 }
 
 /* ---------- Mitteilungen (Web Push, RFC 8291 + VAPID RFC 8292) ---------- */
