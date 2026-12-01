@@ -213,6 +213,11 @@ struct MailListView: View {
     let box: MailBox
     @State private var sorting: [MailItem]?
     @State private var editGroup: MailGroup?
+    @State private var selecting = false
+    @State private var picked: Set<String> = []
+    @State private var cleanup = false
+
+    private var pickedMails: [MailItem] { store.items(box).filter { picked.contains($0.id) } }
 
     private var title: String {
         switch box {
@@ -226,7 +231,21 @@ struct MailListView: View {
     var body: some View {
         let items = store.items(box)
         let days = Dictionary(grouping: items) { Calendar.current.startOfDay(for: Date(timeIntervalSince1970: $0.date / 1000)) }.sorted { $0.key > $1.key }
-        List {
+        List(selection: selecting ? $picked : .constant(Set<String>())) {
+            if box == .inbox && !selecting && store.items(.inbox).count > 3 {
+                Section {
+                    Button { cleanup = true } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "rectangle.stack.badge.person.crop").font(.title3).foregroundStyle(.white)
+                                .frame(width: 40, height: 40).background(mailBlue.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Eingang aufräumen").font(.headline).foregroundStyle(.primary)
+                                Text("Nach Absender gebündelt – ein Tipp sortiert alle Mails eines Absenders").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
             if box == .ablage {
                 Section { Label("Hier liegt nur, was du selbst hineinlegst. Nach \(store.ablageDays) Tagen kommt es in den Papierkorb.", systemImage: "clock.arrow.circlepath").font(.footnote).foregroundStyle(.secondary) }
             }
@@ -236,7 +255,11 @@ struct MailListView: View {
             ForEach(days, id: \.key) { day, list in
                 Section(dayText(day)) {
                     ForEach(list) { m in
-                        NavigationLink(value: m) { MailRow(store: store, mail: m, box: box) }
+                        Group {
+                            if selecting { MailRow(store: store, mail: m, box: box) }
+                            else { NavigationLink(value: m) { MailRow(store: store, mail: m, box: box) } }
+                        }
+                        .tag(m.id)
                             .swipeActions(edge: .leading) {
                                 Button { Task { await store.setRead(m, m.unread) } } label: {
                                     Label(m.unread ? "Gelesen" : "Ungelesen", systemImage: m.unread ? "envelope.open" : "envelope.badge")
@@ -257,15 +280,51 @@ struct MailListView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(title)
+        .environment(\.editMode, .constant(selecting ? .active : .inactive))
+        .navigationTitle(selecting ? (picked.isEmpty ? "Auswählen" : "\(picked.count) ausgewählt") : title)
+        .navigationBarBackButtonHidden(selecting)
         .toolbar {
-            if box == .inbox && !store.groups.isEmpty && !store.items(.inbox).isEmpty {
+            ToolbarItem(placement: selecting ? .topBarLeading : .topBarTrailing) {
+                Button(selecting ? "Fertig" : "Auswählen") {
+                    withAnimation { selecting.toggle(); picked = [] }
+                }
+                .fontWeight(selecting ? .semibold : .regular)
+            }
+            if selecting {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(picked.count == store.items(box).count ? "Keine" : "Alle") {
+                        picked = picked.count == store.items(box).count ? [] : Set(store.items(box).map(\.id))
+                    }
+                }
+                ToolbarItemGroup(placement: .bottomBar) {
+                    Menu {
+                        ForEach(store.sortedGroups) { g in
+                            Button(g.name, systemImage: g.symbol) { let ms = pickedMails; done(); Task { await store.move(ms, to: g, learn: false) } }
+                        }
+                        Divider()
+                        Button("Mehr …", systemImage: "folder.badge.gearshape") { sorting = pickedMails }
+                    } label: { Label("In Gruppe", systemImage: "folder") }
+                    .disabled(picked.isEmpty)
+                    Spacer()
+                    if box != .ablage {
+                        Button { let ms = pickedMails; done(); Task { await store.toAblage(ms) } } label: { Image(systemName: "clock.arrow.circlepath") }
+                            .disabled(picked.isEmpty)
+                        Spacer()
+                    }
+                    Button { let ms = pickedMails; done(); Task { for m in ms where m.unread { await store.setRead(m, true) } } } label: { Image(systemName: "envelope.open") }
+                        .disabled(picked.isEmpty)
+                    Spacer()
+                    Button(role: .destructive) { let ms = pickedMails; done(); Task { await store.trash(ms) } } label: { Image(systemName: "trash") }
+                        .disabled(picked.isEmpty)
+                }
+            }
+            if box == .inbox && !selecting && !store.groups.isEmpty && !store.items(.inbox).isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { Task { await store.autoSort() } } label: { Label("Jetzt sortieren", systemImage: "wand.and.stars") }
                 }
             }
-            if case .group(let id) = box, let g = store.group(id) {
-                ToolbarItem(placement: .topBarTrailing) { Button("Bearbeiten") { editGroup = g } }
+            if !selecting, case .group(let id) = box, let g = store.group(id) {
+                ToolbarItem(placement: .topBarTrailing) { Button { editGroup = g } label: { Image(systemName: "slider.horizontal.3") } }
             }
         }
         .overlay { if items.isEmpty && store.loading.contains(box.id) { ProgressView() } }
@@ -277,7 +336,12 @@ struct MailListView: View {
         .task { if items.isEmpty || box != .inbox { await store.load(box) } }
         .sheet(item: Binding(get: { sorting.map { SortRef(mails: $0) } }, set: { sorting = $0?.mails })) { r in MailSortSheet(store: store, mails: r.mails, from: box) }
         .sheet(item: $editGroup) { g in MailGroupSheet(store: store, group: g) }
+        .sheet(isPresented: $cleanup) { NavigationStack { MailCleanupView(store: store, box: box) } }
+        .sensoryFeedback(.selection, trigger: picked)
+        .onChange(of: sorting == nil) { _, closed in if closed && selecting { done() } }
     }
+
+    private func done() { withAnimation { selecting = false; picked = [] } }
 
     private func dayText(_ d: Date) -> String {
         if Calendar.current.isDateInToday(d) { return "Heute" }
@@ -323,6 +387,14 @@ struct MailMenu: View {
             }
         } label: { Label("In Gruppe", systemImage: "folder") }
         Button("Sortieren …", systemImage: "folder.badge.gearshape", action: sort)
+        if let all = Optional(store.items(box).filter { $0.fromEmail == mail.fromEmail }), all.count > 1 {
+            Menu {
+                ForEach(store.sortedGroups) { g in
+                    Button(g.name, systemImage: g.symbol) { Task { await store.move(all, to: g, learn: true) } }
+                }
+                if box != .ablage { Button("In die Ablage", systemImage: "clock.arrow.circlepath") { Task { await store.toAblage(all) } } }
+            } label: { Label("Alle \(all.count) von \(mail.fromName)", systemImage: "person.crop.rectangle.stack") }
+        }
         if box != .ablage { Button("In die Ablage", systemImage: "clock.arrow.circlepath") { Task { await store.toAblage([mail]) } } }
         if box != .inbox { Button("Zurück in den Eingang", systemImage: "tray") { Task { await store.toInbox([mail]) } } }
         if box == .inbox { Button("Archivieren", systemImage: "archivebox") { Task { await store.archive([mail]) } } }
@@ -785,6 +857,108 @@ struct AccountMenu: View {
                 Image(systemName: store.accountFilter == nil ? "tray.2" : "envelope")
                 Text(store.accountFilter.map { $0.split(separator: "@").first.map(String.init) ?? $0 } ?? "Alle").lineLimit(1)
             }
+        }
+    }
+}
+
+// MARK: - Aufräumen: nach Absender gebündelt, ein Tipp pro Absender
+
+struct MailCleanupView: View {
+    let store: MailStore
+    let box: MailBox
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("mail.cleanLearn") private var learn = true
+    @State private var loadingMore = false
+    @State private var sortedN = 0
+
+    var body: some View {
+        let batches = store.senderBatches(box)
+        List {
+            Section {
+                Toggle("Absender merken", isOn: $learn)
+            } footer: {
+                Text(learn ? "Künftige Mails dieser Absender landen beim automatischen Sortieren und bei „Jetzt sortieren“ gleich in derselben Gruppe." : "Nur diese Mails werden verschoben.")
+            }
+            if batches.isEmpty {
+                Label("Alles aufgeräumt", systemImage: "checkmark.circle.fill").foregroundStyle(Color(hex: 0x3F9467))
+            }
+            ForEach(batches) { b in
+                SenderBatchRow(store: store, batch: b, box: box, learn: learn) { sortedN += b.mails.count }
+            }
+            if loadingMore { HStack { Spacer(); ProgressView(); Text("Lade weitere Mails …").foregroundStyle(.secondary); Spacer() } }
+        }
+        .navigationTitle("Aufräumen")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+        }
+        .animation(.snappy, value: batches.map(\.id))
+        .sensoryFeedback(.success, trigger: sortedN)
+        .task {
+            loadingMore = true
+            await store.loadMore(box, upTo: 150)
+            loadingMore = false
+        }
+    }
+}
+
+struct SenderBatchRow: View {
+    let store: MailStore
+    let batch: MailStore.SenderBatch
+    let box: MailBox
+    let learn: Bool
+    let didSort: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                SenderLogo(name: batch.name, email: batch.email, size: 42)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack {
+                        Text(batch.name).font(.headline).lineLimit(1)
+                        Text("\(batch.mails.count)").font(.caption.weight(.bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 7).padding(.vertical, 2).background(Color(.systemGray), in: Capsule())
+                    }
+                    Text(batch.mails.first?.subject ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            // ein Tipp: alle Mails dieses Absenders in die Gruppe (Vorschlag zuerst)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    let gs = store.sortedGroups.filter { $0.id == batch.suggested?.id } + store.sortedGroups.filter { $0.id != batch.suggested?.id }
+                    ForEach(gs) { g in
+                        let sug = g.id == batch.suggested?.id
+                        Button {
+                            didSort()
+                            Task { await store.move(batch.mails, to: g, learn: learn) }
+                        } label: {
+                            Label(g.name, systemImage: sug ? "sparkles" : g.symbol)
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .foregroundStyle(sug ? Color.white : g.tint)
+                                .background(sug ? AnyShapeStyle(g.tint.gradient) : AnyShapeStyle(g.tint.opacity(0.13)), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if box != .ablage {
+                        Button {
+                            didSort()
+                            Task { await store.toAblage(batch.mails) }
+                        } label: {
+                            Label("Ablage", systemImage: "clock.arrow.circlepath").font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 12).padding(.vertical, 7).foregroundStyle(.secondary)
+                                .background(Color(.tertiarySystemFill), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            if store.groups.isEmpty { Text("Leg zuerst Gruppen an (Ordner-Knopf in der Mail-Übersicht).").font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(.vertical, 4)
+        .swipeActions {
+            Button(role: .destructive) { didSort(); Task { await store.trash(batch.mails) } } label: { Label("Alle löschen", systemImage: "trash") }
+            if box == .inbox { Button { didSort(); Task { await store.archive(batch.mails) } } label: { Label("Archivieren", systemImage: "archivebox") }.tint(.indigo) }
         }
     }
 }

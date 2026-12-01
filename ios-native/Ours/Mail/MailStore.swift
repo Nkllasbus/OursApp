@@ -437,6 +437,38 @@ final class MailStore {
         return max(0, Int(ceil((since + Double(ablageDays) * 864e5 - DB.nowMs) / 864e5)))
     }
 
+    /// Vorschlag nach den Regeln: gelernter Absender, sonst Stichwörter der Gruppe
+    func suggestion(_ m: MailItem) -> MailGroup? {
+        if let gid = senders[m.fromEmail], let g = group(gid) { return g }
+        let text = (m.subject + " " + m.fromName + " " + m.fromEmail).lowercased()
+        return sortedGroups.first { g in g.hint.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            .contains { $0.count >= 3 && text.contains($0) } }
+    }
+
+    /// Mails eines Postfachs nach Absender gebündelt (die meisten zuerst) – zum schnellen Aufräumen
+    struct SenderBatch: Identifiable {
+        var id: String { email }
+        let email: String
+        let name: String
+        let mails: [MailItem]
+        let suggested: MailGroup?
+        var unread: Int { mails.filter(\.unread).count }
+    }
+
+    func senderBatches(_ box: MailBox) -> [SenderBatch] {
+        Dictionary(grouping: items(box), by: \.fromEmail).map { e, ms in
+            let sorted = ms.sorted { $0.date > $1.date }
+            return SenderBatch(email: e, name: sorted.first?.fromName ?? e, mails: sorted, suggested: sorted.first.flatMap { suggestion($0) })
+        }
+        .sorted { ($0.mails.count, $0.mails.first?.date ?? 0) > ($1.mails.count, $1.mails.first?.date ?? 0) }
+    }
+
+    /// weitere Seiten laden, bis etwa so viele Mails da sind
+    func loadMore(_ box: MailBox, upTo n: Int) async {
+        var guardN = 0
+        while items(box).count < n && hasMore(box) && guardN < 8 { await load(box, more: true); guardN += 1 }
+    }
+
     /// Automatisch sortieren: gelernte Absender → Stichwörter → (optional) Claude. Nie in die Ablage.
     func autoSort() async {
         let sortable = groups
@@ -446,11 +478,7 @@ final class MailStore {
         guard !fresh.isEmpty else { return }
         var plan: [String: [MailItem]] = [:], unknown: [MailItem] = []
         for m in fresh {
-            if let gid = senders[m.fromEmail], sortable.contains(where: { $0.id == gid }) { plan[gid, default: []].append(m); continue }
-            let text = (m.subject + " " + m.fromName + " " + m.fromEmail).lowercased()
-            if let g = sortable.first(where: { g in g.hint.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
-                .contains { $0.count >= 3 && text.contains($0) } }) { plan[g.id, default: []].append(m); continue }
-            unknown.append(m)
+            if let g = suggestion(m) { plan[g.id, default: []].append(m) } else { unknown.append(m) }
         }
         if useAI && !unknown.isEmpty {
             if let res = try? await aiSort(unknown, sortable) {
