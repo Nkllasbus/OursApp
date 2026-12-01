@@ -51,8 +51,9 @@ struct MailGroup: Identifiable, Hashable {
     var color: String
     var symbol: String
     var hint: String          // Stichwörter / Beschreibung fürs automatische Sortieren
-    var labels: [String: String] = [:]   // Konto → Gmail-Label-ID (in jedem Konto „Ours/<Name>“)
+    var labels: [String: String] = [:]   // Konto → Gmail-Label-ID (in jedem Konto „Ours/<Name>“ bzw. „Ours/<Oberordner>/<Name>“)
     var order: Double
+    var parent: String? = nil            // Unterordner einer Gruppe
     func label(_ acct: String) -> String? { labels[acct] }
 
     static let symbols = ["tray.full.fill", "briefcase.fill", "cart.fill", "creditcard.fill", "house.fill", "airplane", "person.2.fill",
@@ -98,7 +99,17 @@ final class MailStore {
     @ObservationIgnored private var handle: DatabaseHandle?
     private var ref: DatabaseReference { DB.root.child("users/\(uid)/mail") }
 
-    var sortedGroups: [MailGroup] { groups.sorted { ($0.order, $0.name) < ($1.order, $1.name) } }
+    /// Gruppen ohne Oberordner (Kacheln, Seitenleiste)
+    var topGroups: [MailGroup] { groups.filter { $0.parent == nil || group($0.parent!) == nil }.sorted { ($0.order, $0.name) < ($1.order, $1.name) } }
+    func children(of g: MailGroup) -> [MailGroup] { groups.filter { $0.parent == g.id }.sorted { ($0.order, $0.name) < ($1.order, $1.name) } }
+    /// alle Gruppen, jeder Oberordner gefolgt von seinen Unterordnern (für Auswahllisten)
+    var sortedGroups: [MailGroup] { topGroups.flatMap { [$0] + children(of: $0) } }
+    func isSub(_ g: MailGroup) -> Bool { g.parent.flatMap { group($0) } != nil }
+    /// „Rechnungen › Strom“
+    func displayName(_ g: MailGroup) -> String { g.parent.flatMap { group($0) }.map { "\($0.name) › \(g.name)" } ?? g.name }
+    func labelName(_ g: MailGroup) -> String { "Ours/" + (g.parent.flatMap { group($0) }.map { $0.name + "/" } ?? "") + g.name }
+    /// ungelesen inkl. Unterordner
+    func unreadTotal(_ g: MailGroup) -> Int { (unreadCount["g-" + g.id] ?? 0) + children(of: g).reduce(0) { $0 + (unreadCount["g-" + $1.id] ?? 0) } }
     func group(_ id: String) -> MailGroup? { groups.first { $0.id == id } }
     func group(forLabel l: String) -> MailGroup? { groups.first { $0.labels.values.contains(l) } }
     func group(of m: MailItem) -> MailGroup? { m.labels.lazy.compactMap { l in self.groups.first { $0.labels[m.acct] == l } }.first }
@@ -129,7 +140,7 @@ final class MailStore {
             guard let n = g["name"] as? String else { return nil }
             let ls = DB.dict(g["labels"]).reduce(into: [String: String]()) { $0[Self.unkey($1.key)] = $1.value as? String }
             return MailGroup(id: id, name: n, color: g["color"] as? String ?? "#2F72C4", symbol: g["symbol"] as? String ?? "tray.full.fill",
-                             hint: g["hint"] as? String ?? "", labels: ls, order: DB.num(g["order"]))
+                             hint: g["hint"] as? String ?? "", labels: ls, order: DB.num(g["order"]), parent: g["parent"] as? String)
         }
         senders = DB.dict(v["senders"]).compactMapValues { $0 as? String }.reduce(into: [:]) { $0[Self.unkey($1.key)] = $1.value }
         var since: [String: Double] = [:], accs: [String: String] = [:]
@@ -198,7 +209,7 @@ final class MailStore {
         labelsChecked = true
         for a in accounts {
             for g in groups where g.labels[a] == nil {
-                if let id = try? await Gmail.shared.ensureLabel(a, "Ours/" + g.name) {
+                if let id = try? await Gmail.shared.ensureLabel(a, labelName(g)) {
                     ref.child("groups/\(g.id)/labels/\(Self.ak(a))").put(id)
                     if let i = groups.firstIndex(where: { $0.id == g.id }) { groups[i].labels[a] = id }
                 }
@@ -217,19 +228,37 @@ final class MailStore {
 
     func saveGroup(_ g: MailGroup, isNew: Bool) async {
         var g = g
-        let oldName = group(g.id)?.name
+        let old = group(g.id)
+        let oldLabel = old.map { labelName($0) }
+        let kids = old.map { children(of: $0) } ?? []
+        let oldKidLabels = kids.map { labelName($0) }
+        // neuen Stand eintragen, damit labelName den neuen Oberordner/Namen kennt
+        if let i = groups.firstIndex(where: { $0.id == g.id }) { groups[i] = g } else { groups.append(g) }
         for a in accounts {
-            do { g.labels[a] = try await Gmail.shared.ensureLabel(a, "Ours/" + g.name, rename: oldName.map { "Ours/" + $0 }) }
-            catch { self.error = error.localizedDescription }
+            do {
+                // Label umbenennen statt neu anlegen, damit die Mails darin bleiben
+                if let l = g.labels[a], let oldLabel, oldLabel != labelName(g) {
+                    _ = try await Gmail.shared.patch(a, "/labels/\(l)", ["name": labelName(g)])
+                } else {
+                    g.labels[a] = try await Gmail.shared.ensureLabel(a, labelName(g), rename: oldLabel)
+                }
+                // Unterordner mitziehen, wenn der Oberordner umbenannt wurde
+                for (k, oldK) in zip(kids, oldKidLabels) where oldK != labelName(k) {
+                    if let kl = k.labels[a] { _ = try? await Gmail.shared.patch(a, "/labels/\(kl)", ["name": labelName(k)]) }
+                }
+            } catch { self.error = error.localizedDescription }
         }
-        var v: [String: Any] = ["name": g.name, "color": g.color, "symbol": g.symbol, "hint": g.hint, "order": isNew ? Double(groups.count) : g.order]
+        let siblings = groups.filter { $0.parent == g.parent && $0.id != g.id }.count
+        var v: [String: Any] = ["name": g.name, "color": g.color, "symbol": g.symbol, "hint": g.hint, "order": isNew ? Double(siblings) : g.order]
+        if let p = g.parent { v["parent"] = p }
         v["labels"] = g.labels.reduce(into: [String: String]()) { $0[Self.ak($1.key)] = $1.value }
         ref.child("groups/\(g.id)").put(v)
-        if let i = groups.firstIndex(where: { $0.id == g.id }) { groups[i] = g } else { groups.append(g) }
+        if let i = groups.firstIndex(where: { $0.id == g.id }) { groups[i] = g }
     }
 
-    /// Gruppe löschen: ihre Mails kommen zurück in den Eingang, das Label verschwindet aus Gmail
+    /// Gruppe löschen: ihre Mails (und die ihrer Unterordner) kommen zurück in den Eingang, die Labels verschwinden aus Gmail
     func deleteGroup(_ g: MailGroup) async {
+        for k in children(of: g) { await deleteGroup(k) }
         for (a, l) in g.labels where accounts.contains(a) {
             do {
                 var token: String? = nil, ids: [String] = []
@@ -245,9 +274,9 @@ final class MailStore {
     }
 
     func moveGroup(from: IndexSet, to: Int) {
-        var l = sortedGroups; l.move(fromOffsets: from, toOffset: to)
+        var l = topGroups; l.move(fromOffsets: from, toOffset: to)
         for (i, g) in l.enumerated() { ref.child("groups/\(g.id)/order").put(Double(i)) }
-        groups = l.enumerated().map { var g = $0.element; g.order = Double($0.offset); return g }
+        for (i, g) in l.enumerated() { if let j = groups.firstIndex(where: { $0.id == g.id }) { groups[j].order = Double(i) } }
     }
 
     func forgetSender(_ s: String) { senders[s] = nil; ref.child("senders/\(Self.key(s))").drop() }
@@ -342,7 +371,7 @@ final class MailStore {
         do {
             for (a, ms) in byAcct(mails) {
                 if g.labels[a] == nil {
-                    let id = try await Gmail.shared.ensureLabel(a, "Ours/" + g.name)
+                    let id = try await Gmail.shared.ensureLabel(a, labelName(g))
                     g.labels[a] = id; ref.child("groups/\(g.id)/labels/\(Self.ak(a))").put(id)
                     if let i = groups.firstIndex(where: { $0.id == g.id }) { groups[i].labels[a] = id }
                 }
@@ -441,7 +470,7 @@ final class MailStore {
     func suggestion(_ m: MailItem) -> MailGroup? {
         if let gid = senders[m.fromEmail], let g = group(gid) { return g }
         let text = (m.subject + " " + m.fromName + " " + m.fromEmail).lowercased()
-        return sortedGroups.first { g in g.hint.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        return (sortedGroups.filter { isSub($0) } + topGroups).first { g in g.hint.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
             .contains { $0.count >= 3 && text.contains($0) } }
     }
 
@@ -496,7 +525,7 @@ final class MailStore {
         guard let user = Auth.auth().currentUser else { return [] }
         let token = try await user.getIDToken()
         let d = try await Helper.post(["mode": "mail-sort", "token": token,
-                                       "groups": gs.map { ["id": $0.id, "name": $0.name, "hint": $0.hint] },
+                                       "groups": gs.map { ["id": $0.id, "name": self.displayName($0), "hint": $0.hint] },
                                        "items": mails.prefix(50).map { ["from": "\($0.fromName) <\($0.fromEmail)>", "subject": $0.subject, "snippet": String($0.snippet.prefix(160))] }])
         let out = (d["groups"] as? [Any]) ?? []
         return mails.indices.map { i in i < out.count ? (out[i] as? String).flatMap { id in gs.contains { $0.id == id } ? id : nil } : nil }

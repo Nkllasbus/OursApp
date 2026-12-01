@@ -96,10 +96,12 @@ struct MailOverview: View {
                             BoxTile(title: "Eingang", symbol: "tray.fill", color: mailBlue, unread: store.unreadCount["inbox"] ?? 0,
                                     line: store.items(.inbox).first.map { "\($0.fromName): \($0.subject)" })
                         }
-                        ForEach(store.sortedGroups) { g in
+                        ForEach(store.topGroups) { g in
+                            let subs = store.children(of: g)
                             NavigationLink(value: MailBox.group(g.id)) {
-                                BoxTile(title: g.name, symbol: g.symbol, color: g.tint, unread: store.unreadCount["g-" + g.id] ?? 0,
-                                        line: store.items(.group(g.id)).first.map { "\($0.fromName): \($0.subject)" })
+                                BoxTile(title: g.name, symbol: g.symbol, color: g.tint, unread: store.unreadTotal(g),
+                                        line: subs.isEmpty ? store.items(.group(g.id)).first.map { "\($0.fromName): \($0.subject)" }
+                                                           : subs.map(\.name).joined(separator: " · "))
                             }
                             .contextMenu { Button("Gruppe bearbeiten", systemImage: "pencil") { editGroup = g } }
                         }
@@ -182,11 +184,14 @@ struct MailSidebar: View {
                 row("Alle Mails", "envelope.open.fill", Color(.systemGray2), 0).tag(MailBox.all)
             }
             Section("Gruppen") {
-                ForEach(store.sortedGroups) { g in
-                    row(g.name, g.symbol, g.tint, store.unreadCount["g-" + g.id] ?? 0).tag(MailBox.group(g.id))
+                ForEach(store.topGroups) { g in
+                    row(g.name, g.symbol, g.tint, store.unreadTotal(g)).tag(MailBox.group(g.id))
                         .contextMenu { Button("Bearbeiten", systemImage: "pencil") { editGroup = g } }
+                    ForEach(store.children(of: g)) { k in
+                        row(k.name, k.symbol, k.tint, store.unreadCount["g-" + k.id] ?? 0).padding(.leading, 22).tag(MailBox.group(k.id))
+                            .contextMenu { Button("Bearbeiten", systemImage: "pencil") { editGroup = k } }
+                    }
                 }
-                .onMove { store.moveGroup(from: $0, to: $1) }
                 if store.groups.isEmpty { Text("Noch keine Gruppen – oben mit dem Ordner-Knopf anlegen.").font(.caption).foregroundStyle(.secondary) }
             }
             Section {
@@ -216,6 +221,7 @@ struct MailListView: View {
     @State private var selecting = false
     @State private var picked: Set<String> = []
     @State private var cleanup = false
+    @State private var newSub: MailGroup?
 
     private var pickedMails: [MailItem] { store.items(box).filter { picked.contains($0.id) } }
 
@@ -224,7 +230,7 @@ struct MailListView: View {
         case .inbox: return "Eingang"
         case .all: return "Alle Mails"
         case .ablage: return "Ablage"
-        case .group(let id): return store.group(id)?.name ?? "Gruppe"
+        case .group(let id): return store.group(id).map { store.displayName($0) } ?? "Gruppe"
         }
     }
 
@@ -244,6 +250,22 @@ struct MailListView: View {
                             }
                         }
                     }
+                }
+            }
+            if case .group(let gid) = box, let g = store.group(gid), !store.isSub(g), !selecting {
+                Section {
+                    ForEach(store.children(of: g)) { k in
+                        NavigationLink(value: MailBox.group(k.id)) {
+                            HStack {
+                                Label { Text(k.name) } icon: { Image(systemName: k.symbol).foregroundStyle(k.tint) }
+                                Spacer()
+                                if let n = store.unreadCount["g-" + k.id], n > 0 { Text("\(n)").foregroundStyle(.secondary).monospacedDigit() }
+                            }
+                        }
+                    }
+                    Button { newSub = g } label: { Label("Unterordner anlegen", systemImage: "folder.badge.plus") }
+                } header: { Text("Unterordner") } footer: {
+                    if !store.children(of: g).isEmpty { Text("Darunter: Mails direkt in „\(g.name)“.") }
                 }
             }
             if box == .ablage {
@@ -299,7 +321,7 @@ struct MailListView: View {
                 ToolbarItemGroup(placement: .bottomBar) {
                     Menu {
                         ForEach(store.sortedGroups) { g in
-                            Button(g.name, systemImage: g.symbol) { let ms = pickedMails; done(); Task { await store.move(ms, to: g, learn: false) } }
+                            Button(store.displayName(g), systemImage: g.symbol) { let ms = pickedMails; done(); Task { await store.move(ms, to: g, learn: false) } }
                         }
                         Divider()
                         Button("Mehr …", systemImage: "folder.badge.gearshape") { sorting = pickedMails }
@@ -337,6 +359,7 @@ struct MailListView: View {
         .sheet(item: Binding(get: { sorting.map { SortRef(mails: $0) } }, set: { sorting = $0?.mails })) { r in MailSortSheet(store: store, mails: r.mails, from: box) }
         .sheet(item: $editGroup) { g in MailGroupSheet(store: store, group: g) }
         .sheet(isPresented: $cleanup) { NavigationStack { MailCleanupView(store: store, box: box) } }
+        .sheet(item: $newSub) { p in MailGroupSheet(store: store, group: nil, parent: p.id) }
         .sensoryFeedback(.selection, trigger: picked)
         .onChange(of: sorting == nil) { _, closed in if closed && selecting { done() } }
     }
@@ -383,14 +406,14 @@ struct MailMenu: View {
         }
         Menu {
             ForEach(store.sortedGroups) { g in
-                Button(g.name, systemImage: g.symbol) { Task { await store.move([mail], to: g, learn: false) } }
+                Button(store.displayName(g), systemImage: g.symbol) { Task { await store.move([mail], to: g, learn: false) } }
             }
         } label: { Label("In Gruppe", systemImage: "folder") }
         Button("Sortieren …", systemImage: "folder.badge.gearshape", action: sort)
         if let all = Optional(store.items(box).filter { $0.fromEmail == mail.fromEmail }), all.count > 1 {
             Menu {
                 ForEach(store.sortedGroups) { g in
-                    Button(g.name, systemImage: g.symbol) { Task { await store.move(all, to: g, learn: true) } }
+                    Button(store.displayName(g), systemImage: g.symbol) { Task { await store.move(all, to: g, learn: true) } }
                 }
                 if box != .ablage { Button("In die Ablage", systemImage: "clock.arrow.circlepath") { Task { await store.toAblage(all) } } }
             } label: { Label("Alle \(all.count) von \(mail.fromName)", systemImage: "person.crop.rectangle.stack") }
@@ -464,6 +487,7 @@ struct MailSortSheet: View {
                         } label: {
                             HStack {
                                 Label { Text(g.name).foregroundStyle(.primary) } icon: { Image(systemName: g.symbol).foregroundStyle(g.tint) }
+                                    .padding(.leading, store.isSub(g) ? 24 : 0)
                                 Spacer()
                                 if store.senders[sender] == g.id { Text("bisher hier").font(.caption).foregroundStyle(.secondary) }
                             }
@@ -612,6 +636,7 @@ struct MailWebView: UIViewRepresentable {
 struct MailGroupSheet: View {
     let store: MailStore
     let group: MailGroup?
+    var parent: String? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var color = OursGroup.palette[0]
@@ -620,6 +645,7 @@ struct MailGroupSheet: View {
     @State private var busy = false
     @State private var confirmDelete = false
     @State private var filled = false
+    @State private var parentID: String?
 
     var body: some View {
         NavigationStack {
@@ -633,7 +659,17 @@ struct MailGroupSheet: View {
                     }
                     .listRowBackground(Color.clear)
                 }
-                Section { TextField("Name, z. B. Rechnungen", text: $name) }
+                Section { TextField(parentID == nil ? "Name, z. B. Rechnungen" : "Name, z. B. Strom", text: $name) }
+                if group.map({ store.children(of: $0).isEmpty }) ?? true {
+                    Section {
+                        Picker("Liegt in", selection: $parentID) {
+                            Text("Eigene Gruppe").tag(String?.none)
+                            ForEach(store.topGroups.filter { $0.id != group?.id }) { g in
+                                Label(g.name, systemImage: g.symbol).tag(Optional(g.id))
+                            }
+                        }
+                    } footer: { Text("Als Unterordner erscheint sie in der Gruppe darüber, z. B. „Rechnungen › Strom“.") }
+                }
                 Section("Farbe") {
                     HStack(spacing: 12) {
                         ForEach(OursGroup.palette, id: \.self) { hex in
@@ -670,10 +706,10 @@ struct MailGroupSheet: View {
                     }
                     Section {
                         Button("Gruppe löschen", role: .destructive) { confirmDelete = true }.frame(maxWidth: .infinity)
-                    } footer: { Text("Die Mails der Gruppe kommen zurück in den Eingang.") }
+                    } footer: { Text(store.children(of: g).isEmpty ? "Die Mails der Gruppe kommen zurück in den Eingang." : "Die Gruppe und ihre Unterordner werden gelöscht, alle Mails darin kommen zurück in den Eingang.") }
                 }
             }
-            .navigationTitle(group == nil ? "Neue Gruppe" : "Gruppe bearbeiten")
+            .navigationTitle(group == nil ? (parentID == nil ? "Neue Gruppe" : "Neuer Unterordner") : "Gruppe bearbeiten")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
@@ -695,7 +731,8 @@ struct MailGroupSheet: View {
             .onAppear {
                 guard !filled else { return }
                 filled = true
-                if let g = group { name = g.name; color = g.color; symbol = g.symbol; hint = g.hint }
+                if let g = group { name = g.name; color = g.color; symbol = g.symbol; hint = g.hint; parentID = g.parent }
+                else if let p = parent.flatMap({ store.group($0) }) { parentID = p.id; color = p.color; symbol = p.symbol }
                 else { color = OursGroup.palette[store.groups.count % OursGroup.palette.count] }
             }
         }
@@ -705,7 +742,7 @@ struct MailGroupSheet: View {
         busy = true
         let n = name.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/", with: "-")
         let g = MailGroup(id: group?.id ?? DB.randomID(12), name: n, color: color, symbol: symbol,
-                          hint: hint.trimmingCharacters(in: .whitespacesAndNewlines), labels: group?.labels ?? [:], order: group?.order ?? 0)
+                          hint: hint.trimmingCharacters(in: .whitespacesAndNewlines), labels: group?.labels ?? [:], order: group?.order ?? 0, parent: parentID)
         Task { await store.saveGroup(g, isNew: group == nil); dismiss() }
     }
 }
@@ -932,7 +969,7 @@ struct SenderBatchRow: View {
                             didSort()
                             Task { await store.move(batch.mails, to: g, learn: learn) }
                         } label: {
-                            Label(g.name, systemImage: sug ? "sparkles" : g.symbol)
+                            Label(store.displayName(g), systemImage: sug ? "sparkles" : g.symbol)
                                 .font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 12).padding(.vertical, 7)
                                 .foregroundStyle(sug ? Color.white : g.tint)
