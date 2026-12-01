@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import AuthenticationServices
 
 private let mailBlue = Color(hex: 0x2F72C4)
 
@@ -15,7 +16,7 @@ struct MailView: View {
 
     var body: some View {
         Group {
-            if store.email == nil {
+            if store.accounts.isEmpty {
                 MailConnectView(store: store)
             } else if size == .regular {
                 // iPad: Gruppen links, Mails rechts
@@ -32,7 +33,10 @@ struct MailView: View {
         .navigationTitle("Mail")
         .tint(mailBlue)
         .toolbar {
-            if store.email != nil {
+            if !store.accounts.isEmpty {
+                if store.accounts.count > 1 {
+                    ToolbarItem(placement: .topBarLeading) { AccountMenu(store: store) }
+                }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { newGroup = true } label: { Image(systemName: "folder.badge.plus") }
                     Button { showSettings = true } label: { Image(systemName: "gearshape") }
@@ -247,7 +251,7 @@ struct MailListView: View {
                     }
                 }
             }
-            if store.next[box.id] != nil {
+            if store.hasMore(box) {
                 HStack { Spacer(); ProgressView(); Spacer() }
                     .task { await store.load(box, more: true) }
             }
@@ -332,7 +336,7 @@ struct MailRow: View {
     let box: MailBox
 
     var body: some View {
-        let g = mail.labels.lazy.compactMap { store.group(forLabel: $0) }.first
+        let g = store.group(of: mail)
         HStack(alignment: .top, spacing: 10) {
             Circle().fill(mail.unread ? mailBlue : Color.clear).frame(width: 9, height: 9).padding(.top, 6)
             VStack(alignment: .leading, spacing: 2) {
@@ -349,6 +353,10 @@ struct MailRow: View {
                     }
                     if let d = store.daysLeft(mail) {
                         Label(d == 0 ? "wird heute gelöscht" : "noch \(d) \(d == 1 ? "Tag" : "Tage")", systemImage: "clock").font(.caption2).foregroundStyle(.orange)
+                    }
+                    if store.accounts.count > 1 && store.accountFilter == nil {
+                        Text(mail.acct.split(separator: "@").first.map(String.init) ?? mail.acct).font(.caption2).foregroundStyle(.secondary)
+                            .padding(.horizontal, 6).padding(.vertical, 1).background(Color(.tertiarySystemFill), in: Capsule())
                     }
                 }
             }
@@ -439,7 +447,7 @@ struct MailDetailView: View {
                     Spacer()
                     Text(Date(timeIntervalSince1970: mail.date / 1000).formatted(.dateTime.day().month().hour().minute())).font(.caption).foregroundStyle(.secondary)
                 }
-                if let g = mail.labels.lazy.compactMap({ store.group(forLabel: $0) }).first {
+                if let g = store.group(of: mail) {
                     Label(g.name, systemImage: g.symbol).font(.caption.weight(.semibold)).foregroundStyle(g.tint)
                         .padding(.horizontal, 10).padding(.vertical, 5).background(g.tint.opacity(0.12), in: Capsule())
                 }
@@ -624,7 +632,7 @@ struct MailGroupSheet: View {
         busy = true
         let n = name.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/", with: "-")
         let g = MailGroup(id: group?.id ?? DB.randomID(12), name: n, color: color, symbol: symbol,
-                          hint: hint.trimmingCharacters(in: .whitespacesAndNewlines), label: group?.label, order: group?.order ?? 0)
+                          hint: hint.trimmingCharacters(in: .whitespacesAndNewlines), labels: group?.labels ?? [:], order: group?.order ?? 0)
         Task { await store.saveGroup(g, isNew: group == nil); dismiss() }
     }
 }
@@ -634,7 +642,19 @@ struct MailGroupSheet: View {
 struct MailSettingsSheet: View {
     let store: MailStore
     @Environment(\.dismiss) private var dismiss
-    @State private var confirmOut = false
+    @Environment(\.webAuthenticationSession) private var webAuth
+    @State private var removing: String?
+    @State private var adding = false
+    @State private var addErr: String?
+
+    private func add() {
+        adding = true; addErr = nil
+        Task {
+            do { if let m = try await GmailConnect.run(webAuth, clientID: store.clientID) { store.connected(m) } }
+            catch { addErr = error.localizedDescription }
+            adding = false
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -656,15 +676,27 @@ struct MailSettingsSheet: View {
                     Text("Was du in die Ablage legst, kommt nach dieser Zeit in den Gmail-Papierkorb (dort noch 30 Tage wiederherstellbar).")
                 }
                 Section {
-                    LabeledContent("Konto", value: store.email ?? "–")
-                    Button("Gmail trennen", role: .destructive) { confirmOut = true }
-                } footer: { Text("Der Zugang bleibt nur auf diesem Gerät gespeichert. Gruppen und Einstellungen gelten auf allen deinen Geräten.") }
+                    ForEach(store.accounts, id: \.self) { a in
+                        Label(a, systemImage: "envelope.circle.fill")
+                            .swipeActions { Button("Trennen", role: .destructive) { removing = a } }
+                            .contextMenu { Button("Trennen", systemImage: "xmark.circle", role: .destructive) { removing = a } }
+                    }
+                    Button { add() } label: {
+                        HStack { Label("Konto hinzufügen", systemImage: "plus.circle.fill"); if adding { Spacer(); ProgressView() } }
+                    }
+                    .disabled(adding)
+                    if let addErr { Text(addErr).font(.footnote).foregroundStyle(.red) }
+                } header: { Text("Gmail-Konten") } footer: {
+                    Text("Wisch ein Konto nach links, um es zu trennen. Der Zugang bleibt nur auf diesem Gerät gespeichert. Gruppen und Einstellungen gelten für alle Konten und auf allen deinen Geräten.")
+                }
             }
             .navigationTitle("Mail-Einstellungen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
-            .confirmationDialog("Gmail trennen?", isPresented: $confirmOut, titleVisibility: .visible) {
-                Button("Trennen", role: .destructive) { Task { await store.signOut(); dismiss() } }
+            .confirmationDialog("\(removing ?? "") trennen?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+                Button("Trennen", role: .destructive) {
+                    if let a = removing { Task { await store.signOut(a); if store.accounts.isEmpty { dismiss() } } }
+                }
             }
         }
     }
@@ -715,17 +747,43 @@ struct MailConnectView: View {
         let c = cid.trimmingCharacters(in: .whitespacesAndNewlines)
         store.setClientID(c)
         busy = true; err = nil
-        let start = Gmail.authStart(clientID: c)
         Task {
-            do {
-                let back = try await webAuth.authenticate(using: start.url, callbackURLScheme: start.scheme, preferredBrowserSession: .shared)
-                let mail = try await Gmail.shared.finish(callback: back, start: start, clientID: c)
-                store.connected(mail)
-            } catch {
-                let ns = error as NSError
-                if !(ns.domain == "com.apple.AuthenticationServices.WebAuthenticationSession" && ns.code == 1) { err = error.localizedDescription }
-            }
+            do { if let m = try await GmailConnect.run(webAuth, clientID: c) { store.connected(m) } }
+            catch { err = error.localizedDescription }
             busy = false
+        }
+    }
+}
+
+/// Anmeldung bei Google über das Anmelde-Fenster von iOS (nil = abgebrochen)
+enum GmailConnect {
+    @MainActor static func run(_ webAuth: WebAuthenticationSession, clientID: String) async throws -> String? {
+        let start = Gmail.authStart(clientID: clientID)
+        do {
+            let back = try await webAuth.authenticate(using: start.url, callbackURLScheme: start.scheme, preferredBrowserSession: .shared)
+            return try await Gmail.shared.finish(callback: back, start: start, clientID: clientID)
+        } catch {
+            let ns = error as NSError
+            if ns.domain == "com.apple.AuthenticationServices.WebAuthenticationSession" && ns.code == 1 { return nil }
+            throw error
+        }
+    }
+}
+
+/// Konto oben links wählen: alle oder eins
+struct AccountMenu: View {
+    let store: MailStore
+    var body: some View {
+        Menu {
+            Picker("Konto", selection: Binding(get: { store.accountFilter }, set: { v in store.accountFilter = v; Task { await store.refreshCounts() } })) {
+                Label("Alle Konten", systemImage: "tray.2").tag(String?.none)
+                ForEach(store.accounts, id: \.self) { a in Text(a).tag(Optional(a)) }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: store.accountFilter == nil ? "tray.2" : "envelope")
+                Text(store.accountFilter.map { $0.split(separator: "@").first.map(String.init) ?? $0 } ?? "Alle").lineLimit(1)
+            }
         }
     }
 }

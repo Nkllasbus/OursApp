@@ -5,6 +5,7 @@ import FirebaseAuth
 /// Eine Mail in der Liste (Kopfdaten)
 struct MailItem: Identifiable, Hashable, Codable {
     let id: String
+    var acct: String = ""
     var thread: String
     var fromName: String
     var fromEmail: String
@@ -14,12 +15,12 @@ struct MailItem: Identifiable, Hashable, Codable {
     var labels: [String]
     var unread: Bool { labels.contains("UNREAD") }
 
-    static func parse(_ d: [String: Any]) -> MailItem? {
+    static func parse(_ d: [String: Any], acct: String) -> MailItem? {
         guard let id = d["id"] as? String else { return nil }
         let headers = ((d["payload"] as? [String: Any])?["headers"] as? [[String: Any]]) ?? []
         func h(_ n: String) -> String { headers.first { ($0["name"] as? String)?.lowercased() == n.lowercased() }?["value"] as? String ?? "" }
         let (name, mail) = Self.splitFrom(h("From"))
-        return MailItem(id: id, thread: d["threadId"] as? String ?? id, fromName: name, fromEmail: mail,
+        return MailItem(id: id, acct: acct, thread: d["threadId"] as? String ?? id, fromName: name, fromEmail: mail,
                         subject: h("Subject").isEmpty ? "(ohne Betreff)" : h("Subject"),
                         snippet: Self.unescape(d["snippet"] as? String ?? ""), date: DB.num(d["internalDate"]),
                         labels: (d["labelIds"] as? [String]) ?? [])
@@ -50,8 +51,9 @@ struct MailGroup: Identifiable, Hashable {
     var color: String
     var symbol: String
     var hint: String          // Stichwörter / Beschreibung fürs automatische Sortieren
-    var label: String?        // Gmail-Label-ID
+    var labels: [String: String] = [:]   // Konto → Gmail-Label-ID (in jedem Konto „Ours/<Name>“)
     var order: Double
+    func label(_ acct: String) -> String? { labels[acct] }
 
     static let symbols = ["tray.full.fill", "briefcase.fill", "cart.fill", "creditcard.fill", "house.fill", "airplane", "person.2.fill",
                           "heart.fill", "graduationcap.fill", "doc.text.fill", "shippingbox.fill", "newspaper.fill", "gift.fill", "star.fill"]
@@ -67,15 +69,22 @@ enum MailBox: Hashable, Identifiable {
 @MainActor
 @Observable
 final class MailStore {
-    var email: String? = Gmail.connectedEmail
+    var accounts: [String] = Gmail.accounts
+    var email: String? { accounts.first }
+    /// nur ein Konto zeigen (nil = alle)
+    var accountFilter: String? = UserDefaults.standard.string(forKey: "mail.acct") {
+        didSet { UserDefaults.standard.set(accountFilter, forKey: "mail.acct") }
+    }
+    var shownAccounts: [String] { accountFilter.map { a in accounts.filter { $0 == a } } ?? accounts }
     var groups: [MailGroup] = []
     var auto = false
     var useAI = false
     var ablageDays = 30
     var clientID = UserDefaults.standard.string(forKey: "mail.clientID") ?? ""
-    var ablageLabel: String?
+    var ablageLabels: [String: String] = [:]   // Konto → Label „Ours/Ablage“
     var senders: [String: String] = [:]      // Absender → Gruppe (gelernt beim Sortieren)
     var ablageSince: [String: Double] = [:]  // Mail-ID → in die Ablage gelegt am
+    var ablageAcct: [String: String] = [:]   // Mail-ID → Konto
     var lists: [String: [MailItem]] = [:] { didSet { saveCache() } }   // MailBox.id → Mails
     var next: [String: String] = [:]
     var unreadCount: [String: Int] = [:]
@@ -89,7 +98,9 @@ final class MailStore {
 
     var sortedGroups: [MailGroup] { groups.sorted { ($0.order, $0.name) < ($1.order, $1.name) } }
     func group(_ id: String) -> MailGroup? { groups.first { $0.id == id } }
-    func group(forLabel l: String) -> MailGroup? { groups.first { $0.label == l } }
+    func group(forLabel l: String) -> MailGroup? { groups.first { $0.labels.values.contains(l) } }
+    func group(of m: MailItem) -> MailGroup? { m.labels.lazy.compactMap { l in self.groups.first { $0.labels[m.acct] == l } }.first }
+    static func ak(_ a: String) -> String { key(a) }
 
     // MARK: Laden
 
@@ -110,15 +121,20 @@ final class MailStore {
         useAI = (s["ai"] as? Bool) ?? false
         let d = Int(DB.num(s["days"])); ablageDays = d > 0 ? d : 30
         if let c = s["clientId"] as? String, !c.isEmpty { clientID = c; UserDefaults.standard.set(c, forKey: "mail.clientID") }
-        ablageLabel = s["ablageLabel"] as? String
+        ablageLabels = DB.dict(s["ablage"]).reduce(into: [:]) { $0[Self.unkey($1.key)] = $1.value as? String }
         groups = DB.dict(v["groups"]).compactMap { id, raw in
             let g = DB.dict(raw)
             guard let n = g["name"] as? String else { return nil }
+            let ls = DB.dict(g["labels"]).reduce(into: [String: String]()) { $0[Self.unkey($1.key)] = $1.value as? String }
             return MailGroup(id: id, name: n, color: g["color"] as? String ?? "#2F72C4", symbol: g["symbol"] as? String ?? "tray.full.fill",
-                             hint: g["hint"] as? String ?? "", label: g["label"] as? String, order: DB.num(g["order"]))
+                             hint: g["hint"] as? String ?? "", labels: ls, order: DB.num(g["order"]))
         }
         senders = DB.dict(v["senders"]).compactMapValues { $0 as? String }.reduce(into: [:]) { $0[Self.unkey($1.key)] = $1.value }
-        ablageSince = DB.dict(v["temp"]).mapValues { DB.num($0) }
+        var since: [String: Double] = [:], accs: [String: String] = [:]
+        for (id, x) in DB.dict(v["temp"]) {
+            if let d = x as? [String: Any] { since[id] = DB.num(d["at"]); accs[id] = d["a"] as? String } else { since[id] = DB.num(x) }
+        }
+        ablageSince = since; ablageAcct = accs
         loaded = true
     }
 
@@ -156,44 +172,68 @@ final class MailStore {
     }
 
     func connected(_ mail: String) {
-        email = mail
+        accounts = Gmail.accounts
+        labelsChecked = false
         Task { await refreshAll() }
     }
 
-    func signOut() async {
-        await Gmail.shared.signOut()
-        email = nil; lists = [:]; unreadCount = [:]
+    func signOut(_ acct: String) async {
+        await Gmail.shared.signOut(acct)
+        accounts = Gmail.accounts
+        if accountFilter == acct { accountFilter = nil }
+        for k in lists.keys { lists[k]?.removeAll { $0.acct == acct } }
+        unreadCount = [:]
+        await refreshCounts()
+    }
+
+    // MARK: Labels in allen Konten
+
+    @ObservationIgnored private var labelsChecked = false
+
+    /// in jedem Konto die Labels der Gruppen und der Ablage sicherstellen
+    func ensureLabels(force: Bool = false) async {
+        guard force || !labelsChecked else { return }
+        labelsChecked = true
+        for a in accounts {
+            for g in groups where g.labels[a] == nil {
+                if let id = try? await Gmail.shared.ensureLabel(a, "Ours/" + g.name) {
+                    ref.child("groups/\(g.id)/labels/\(Self.ak(a))").put(id)
+                    if let i = groups.firstIndex(where: { $0.id == g.id }) { groups[i].labels[a] = id }
+                }
+            }
+        }
+    }
+
+    private func ablageLabel(_ a: String) async throws -> String {
+        if let l = ablageLabels[a] { return l }
+        let l = try await Gmail.shared.ensureLabel(a, "Ours/Ablage")
+        ablageLabels[a] = l; ref.child("settings/ablage/\(Self.ak(a))").put(l)
+        return l
     }
 
     // MARK: Gruppen
 
     func saveGroup(_ g: MailGroup, isNew: Bool) async {
         var g = g
-        do {
-            let all = try await Gmail.shared.labels()
-            let name = "Ours/" + g.name
-            if let l = g.label, all.contains(where: { $0["id"] as? String == l }) {
-                if let old = all.first(where: { $0["id"] as? String == l }), old["name"] as? String != name { _ = try await Gmail.shared.patch("/labels/\(l)", ["name": name]) }
-            } else if let ex = all.first(where: { $0["name"] as? String == name }) {
-                g.label = ex["id"] as? String
-            } else {
-                g.label = try await Gmail.shared.createLabel(name)
-            }
-        } catch { self.error = error.localizedDescription }
+        let oldName = group(g.id)?.name
+        for a in accounts {
+            do { g.labels[a] = try await Gmail.shared.ensureLabel(a, "Ours/" + g.name, rename: oldName.map { "Ours/" + $0 }) }
+            catch { self.error = error.localizedDescription }
+        }
         var v: [String: Any] = ["name": g.name, "color": g.color, "symbol": g.symbol, "hint": g.hint, "order": isNew ? Double(groups.count) : g.order]
-        if let l = g.label { v["label"] = l }
+        v["labels"] = g.labels.reduce(into: [String: String]()) { $0[Self.ak($1.key)] = $1.value }
         ref.child("groups/\(g.id)").put(v)
         if let i = groups.firstIndex(where: { $0.id == g.id }) { groups[i] = g } else { groups.append(g) }
     }
 
     /// Gruppe löschen: ihre Mails kommen zurück in den Eingang, das Label verschwindet aus Gmail
     func deleteGroup(_ g: MailGroup) async {
-        if let l = g.label {
+        for (a, l) in g.labels where accounts.contains(a) {
             do {
                 var token: String? = nil, ids: [String] = []
-                repeat { let r = try await Gmail.shared.list(label: l, q: nil, pageToken: token, max: 500); ids += r.0; token = r.1 } while token != nil && ids.count < 2000
-                try await Gmail.shared.modify(ids, add: ["INBOX"], remove: [l])
-                try await Gmail.shared.delete("/labels/\(l)")
+                repeat { let r = try await Gmail.shared.list(a, label: l, q: nil, pageToken: token, max: 500); ids += r.0; token = r.1 } while token != nil && ids.count < 2000
+                try await Gmail.shared.modify(a, ids, add: ["INBOX"], remove: [l])
+                try await Gmail.shared.delete(a, "/labels/\(l)")
             } catch { self.error = error.localizedDescription }
         }
         ref.child("groups/\(g.id)").drop()
@@ -212,61 +252,77 @@ final class MailStore {
 
     // MARK: Listen laden
 
-    private func target(_ box: MailBox) -> (String?, String?) {
+    /// Label bzw. Suche einer Liste in einem Konto
+    private func target(_ box: MailBox, _ a: String) -> (String?, String?)? {
         switch box {
         case .inbox: return ("INBOX", nil)
-        case .group(let id): return (group(id)?.label, nil)
-        case .ablage: return (ablageLabel, nil)
+        case .group(let id): return group(id)?.labels[a].map { ($0, nil) }
+        case .ablage: return ablageLabels[a].map { ($0, nil) }
         case .all: return (nil, "-in:spam -in:trash")
         }
     }
 
-    func items(_ box: MailBox) -> [MailItem] { lists[box.id] ?? [] }
+    func items(_ box: MailBox) -> [MailItem] {
+        let l = lists[box.id] ?? []
+        return accountFilter == nil ? l : l.filter { $0.acct == accountFilter }
+    }
+    func hasMore(_ box: MailBox) -> Bool { shownAccounts.contains { next["\(box.id)|\($0)"] != nil } }
 
     func load(_ box: MailBox, more: Bool = false, search: String? = nil) async {
-        guard email != nil else { return }
+        guard !accounts.isEmpty else { return }
         let key = search.map { "q-" + $0 } ?? box.id
         guard !loading.contains(key) else { return }
-        let (label, q0) = target(box)
-        if label == nil && q0 == nil && search == nil { lists[key] = []; return }
         loading.insert(key); defer { loading.remove(key) }
-        do {
-            let (ids, tok) = try await Gmail.shared.list(label: search == nil ? label : nil, q: search ?? q0, pageToken: more ? next[key] : nil)
-            let known = Dictionary(uniqueKeysWithValues: lists.values.flatMap { $0 }.map { ($0.id, $0) })
-            let fetched = await withTaskGroup(of: MailItem?.self) { tg -> [MailItem] in
-                var out: [MailItem] = [], running = 0, it = ids.makeIterator()
-                func add(_ id: String) { tg.addTask { (try? await Gmail.shared.metadata(id)).flatMap(MailItem.parse) } }
-                while running < 8, let id = it.next() { add(id); running += 1 }
-                while let r = await tg.next() {
-                    if let r { out.append(r) }
-                    if let id = it.next() { add(id) }
+        let known = Dictionary(lists.values.flatMap { $0 }.map { ("\($0.acct)|\($0.id)", $0) }, uniquingKeysWith: { a, _ in a })
+        var all: [MailItem] = [], failed: String?
+        for a in accounts {
+            let nk = "\(key)|\(a)"
+            if more && next[nk] == nil { continue }
+            let tgt: (String?, String?)? = search != nil ? (nil, search) : target(box, a)
+            guard let tgt else { continue }
+            let (label, q0) = tgt
+            do {
+                let (ids, tok) = try await Gmail.shared.list(a, label: label, q: q0, pageToken: more ? next[nk] : nil)
+                let fetched = await withTaskGroup(of: MailItem?.self) { tg -> [MailItem] in
+                    var out: [MailItem] = [], it = ids.makeIterator(), running = 0
+                    func add(_ id: String) {
+                        if let k = known["\(a)|\(id)"], !more { tg.addTask { k }; return }   // Kopfdaten schon bekannt (Labels kommen beim nächsten Laden neu)
+                        tg.addTask { (try? await Gmail.shared.metadata(a, id)).flatMap { MailItem.parse($0, acct: a) } }
+                    }
+                    while running < 8, let id = it.next() { add(id); running += 1 }
+                    while let r = await tg.next() { if let r { out.append(r) }; if let id = it.next() { add(id) } }
+                    return out
                 }
-                return out
-            }
-            var map = Dictionary(uniqueKeysWithValues: fetched.map { ($0.id, $0) })
-            for id in ids where map[id] == nil { map[id] = known[id] }
-            let list = ids.compactMap { map[$0] }
-            lists[key] = more ? (lists[key] ?? []) + list : list
-            next[key] = tok
-            error = nil
-        } catch { self.error = error.localizedDescription }
+                all += fetched
+                next[nk] = tok
+            } catch { failed = "\(a): \(error.localizedDescription)" }
+        }
+        all.sort { $0.date > $1.date }
+        if more { lists[key] = ((lists[key] ?? []) + all).sorted { $0.date > $1.date } } else { lists[key] = all }
+        error = failed
     }
 
     func refreshCounts() async {
-        var ls: [(String, String)] = [("inbox", "INBOX")]
-        for g in groups { if let l = g.label { ls.append(("g-" + g.id, l)) } }
-        if let a = ablageLabel { ls.append(("ablage", a)) }
-        for (k, l) in ls {
-            if let d = try? await Gmail.shared.label(l) {
-                unreadCount[k] = Int(DB.num(d["messagesUnread"]))
-                if k == "ablage" { unreadCount["ablageTotal"] = Int(DB.num(d["messagesTotal"])) }
+        var c: [String: Int] = [:]
+        for a in shownAccounts {
+            var ls: [(String, String)] = [("inbox", "INBOX")]
+            for g in groups { if let l = g.labels[a] { ls.append(("g-" + g.id, l)) } }
+            if let l = ablageLabels[a] { ls.append(("ablage", l)) }
+            for (k, l) in ls {
+                if let d = try? await Gmail.shared.label(a, l) {
+                    c[k, default: 0] += Int(DB.num(d["messagesUnread"]))
+                    if k == "ablage" { c["ablageTotal", default: 0] += Int(DB.num(d["messagesTotal"])) }
+                }
             }
         }
+        unreadCount = c
     }
 
     /// Eingang laden, automatisch sortieren, alte Ablage löschen, Zähler holen
     func refreshAll() async {
-        guard email != nil else { return }
+        accounts = Gmail.accounts
+        guard !accounts.isEmpty else { return }
+        await ensureLabels()
         await load(.inbox)
         if auto { await autoSort() }
         await cleanAblage()
@@ -275,16 +331,27 @@ final class MailStore {
 
     // MARK: Sortieren
 
+    private func byAcct(_ mails: [MailItem]) -> [String: [MailItem]] { Dictionary(grouping: mails, by: \.acct) }
+    private func allOurs(_ a: String) -> [String] { groups.compactMap { $0.labels[a] } + (ablageLabels[a].map { [$0] } ?? []) }
+
     /// Mails in eine Gruppe legen (aus dem Eingang heraus). learn: künftige Mails dieses Absenders auch dorthin
     func move(_ mails: [MailItem], to g: MailGroup, learn: Bool) async {
-        guard let l = g.label else { error = "Diese Gruppe hat noch kein Gmail-Label. Öffne sie einmal und sichere sie neu."; return }
-        let removable = ["INBOX"] + groups.compactMap(\.label).filter { $0 != l } + (ablageLabel.map { [$0] } ?? [])
+        var g = g, moved: [MailItem] = []
         do {
-            try await Gmail.shared.modify(mails.map(\.id), add: [l], remove: removable)
+            for (a, ms) in byAcct(mails) {
+                if g.labels[a] == nil {
+                    let id = try await Gmail.shared.ensureLabel(a, "Ours/" + g.name)
+                    g.labels[a] = id; ref.child("groups/\(g.id)/labels/\(Self.ak(a))").put(id)
+                    if let i = groups.firstIndex(where: { $0.id == g.id }) { groups[i].labels[a] = id }
+                }
+                let l = g.labels[a]!
+                let removable = ["INBOX"] + allOurs(a).filter { $0 != l }
+                try await Gmail.shared.modify(a, ms.map(\.id), add: [l], remove: removable)
+                for var m in ms { m.labels = m.labels.filter { !removable.contains($0) } + [l]; moved.append(m) }
+            }
             for m in mails { ablageSince[m.id] = nil; ref.child("temp/\(m.id)").drop() }
             if learn { for m in mails where !m.fromEmail.isEmpty { senders[m.fromEmail] = g.id; ref.child("senders/\(Self.key(m.fromEmail))").put(g.id) } }
             removeLocal(mails)
-            var moved = mails; for i in moved.indices { moved[i].labels = moved[i].labels.filter { !removable.contains($0) } + [l] }
             lists["g-" + g.id] = (moved + (lists["g-" + g.id] ?? [])).sorted { $0.date > $1.date }
             info = mails.count == 1 ? "In „\(g.name)“ verschoben" : "\(mails.count) Mails in „\(g.name)“ verschoben"
         } catch { self.error = error.localizedDescription }
@@ -293,14 +360,11 @@ final class MailStore {
     /// In die Ablage (nur von Hand): wird nach X Tagen gelöscht
     func toAblage(_ mails: [MailItem]) async {
         do {
-            if ablageLabel == nil {
-                let all = try await Gmail.shared.labels()
-                let l = all.first(where: { $0["name"] as? String == "Ours/Ablage" })?["id"] as? String ?? (try await Gmail.shared.createLabel("Ours/Ablage"))
-                ablageLabel = l; ref.child("settings/ablageLabel").put(l)
+            for (a, ms) in byAcct(mails) {
+                let l = try await ablageLabel(a)
+                try await Gmail.shared.modify(a, ms.map(\.id), add: [l], remove: ["INBOX"] + groups.compactMap { $0.labels[a] })
             }
-            guard let a = ablageLabel else { return }
-            try await Gmail.shared.modify(mails.map(\.id), add: [a], remove: ["INBOX"] + groups.compactMap(\.label))
-            for m in mails { ablageSince[m.id] = DB.nowMs; ref.child("temp/\(m.id)").put(DB.nowMs) }
+            for m in mails { ablageSince[m.id] = DB.nowMs; ablageAcct[m.id] = m.acct; ref.child("temp/\(m.id)").put(["at": DB.nowMs, "a": m.acct]) }
             removeLocal(mails)
             lists["ablage"] = (mails + (lists["ablage"] ?? [])).sorted { $0.date > $1.date }
             info = "In die Ablage gelegt – wird nach \(ablageDays) Tagen gelöscht"
@@ -310,7 +374,7 @@ final class MailStore {
     /// zurück in den Eingang
     func toInbox(_ mails: [MailItem]) async {
         do {
-            try await Gmail.shared.modify(mails.map(\.id), add: ["INBOX"], remove: groups.compactMap(\.label) + (ablageLabel.map { [$0] } ?? []))
+            for (a, ms) in byAcct(mails) { try await Gmail.shared.modify(a, ms.map(\.id), add: ["INBOX"], remove: allOurs(a)) }
             for m in mails { ablageSince[m.id] = nil; ref.child("temp/\(m.id)").drop() }
             removeLocal(mails)
             lists["inbox"] = (mails + (lists["inbox"] ?? [])).sorted { $0.date > $1.date }
@@ -319,7 +383,7 @@ final class MailStore {
 
     func archive(_ mails: [MailItem]) async {
         do {
-            try await Gmail.shared.modify(mails.map(\.id), remove: ["INBOX"])
+            for (a, ms) in byAcct(mails) { try await Gmail.shared.modify(a, ms.map(\.id), remove: ["INBOX"]) }
             lists["inbox"]?.removeAll { m in mails.contains { $0.id == m.id } }
             info = "Archiviert"
         } catch { self.error = error.localizedDescription }
@@ -327,7 +391,7 @@ final class MailStore {
 
     func trash(_ mails: [MailItem]) async {
         do {
-            for m in mails { try await Gmail.shared.trash(m.id); ref.child("temp/\(m.id)").drop() }
+            for m in mails { try await Gmail.shared.trash(m.acct, m.id); ref.child("temp/\(m.id)").drop() }
             removeLocal(mails)
             info = "In den Papierkorb gelegt"
         } catch { self.error = error.localizedDescription }
@@ -335,7 +399,7 @@ final class MailStore {
 
     func setRead(_ m: MailItem, _ read: Bool) async {
         do {
-            try await Gmail.shared.modify([m.id], add: read ? [] : ["UNREAD"], remove: read ? ["UNREAD"] : [])
+            try await Gmail.shared.modify(m.acct, [m.id], add: read ? [] : ["UNREAD"], remove: read ? ["UNREAD"] : [])
             for k in lists.keys { if let i = lists[k]?.firstIndex(where: { $0.id == m.id }) {
                 if read { lists[k]?[i].labels.removeAll { $0 == "UNREAD" } } else if !(lists[k]?[i].unread ?? true) { lists[k]?[i].labels.append("UNREAD") }
             } }
@@ -355,7 +419,11 @@ final class MailStore {
         guard !old.isEmpty else { return }
         var n = 0
         for id in old {
-            do { try await Gmail.shared.trash(id); n += 1 } catch {}
+            // Konto bekannt, sonst alle probieren
+            let tries = ablageAcct[id].map { [$0] } ?? accounts
+            for a in tries where accounts.contains(a) {
+                if (try? await Gmail.shared.trash(a, id)) != nil { n += 1; break }
+            }
             ablageSince[id] = nil; ref.child("temp/\(id)").drop()
         }
         lists["ablage"]?.removeAll { old.contains($0.id) }
@@ -369,10 +437,10 @@ final class MailStore {
 
     /// Automatisch sortieren: gelernte Absender → Stichwörter → (optional) Claude. Nie in die Ablage.
     func autoSort() async {
-        let sortable = groups.filter { $0.label != nil }
+        let sortable = groups
         guard !sortable.isEmpty else { return }
         var done = Set(UserDefaults.standard.stringArray(forKey: "mail.sorted.\(uid)") ?? [])
-        let fresh = items(.inbox).filter { !done.contains($0.id) }
+        let fresh = (lists["inbox"] ?? []).filter { !done.contains($0.id) }
         guard !fresh.isEmpty else { return }
         var plan: [String: [MailItem]] = [:], unknown: [MailItem] = []
         for m in fresh {
@@ -409,7 +477,7 @@ final class MailStore {
     struct Body { let html: String; let to: String; let attachments: [String] }
 
     func body(_ m: MailItem) async throws -> Body {
-        let d = try await Gmail.shared.full(m.id)
+        let d = try await Gmail.shared.full(m.acct, m.id)
         let payload = DB.dict(d["payload"])
         var html: String?, text: String?, atts: [String] = []
         func walk(_ p: [String: Any]) {
