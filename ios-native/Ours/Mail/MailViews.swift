@@ -337,8 +337,9 @@ struct MailRow: View {
 
     var body: some View {
         let g = store.group(of: mail)
-        HStack(alignment: .top, spacing: 10) {
-            Circle().fill(mail.unread ? mailBlue : Color.clear).frame(width: 9, height: 9).padding(.top, 6)
+        HStack(alignment: .top, spacing: 8) {
+            Circle().fill(mail.unread ? mailBlue : Color.clear).frame(width: 8, height: 8).padding(.top, 16)
+            SenderLogo(name: mail.fromName, email: mail.fromEmail, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(mail.fromName).font(.body.weight(mail.unread ? .semibold : .regular)).lineLimit(1)
@@ -439,7 +440,7 @@ struct MailDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(mail.subject).font(.title2.bold())
                 HStack(spacing: 10) {
-                    Avatar(name: mail.fromName, size: 40)
+                    SenderLogo(name: mail.fromName, email: mail.fromEmail, size: 44)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(mail.fromName).font(.headline)
                         Text(mail.fromEmail).font(.caption).foregroundStyle(.secondary)
