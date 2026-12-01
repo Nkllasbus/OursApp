@@ -80,7 +80,9 @@ final class MailStore {
     var auto = false
     var useAI = false
     var ablageDays = 30
-    var clientID = UserDefaults.standard.string(forKey: "mail.clientID") ?? ""
+    /// iOS-Client-ID aus der Google Cloud (Projekt „Ours“) – kein Geheimnis, nur die Kennung der App bei Google
+    static let defaultClientID = "906139618830-nho0mtjq2aa8f890ntvjm76sqdri72j5.apps.googleusercontent.com"
+    var clientID = UserDefaults.standard.string(forKey: "mail.clientID").flatMap { $0.isEmpty ? nil : $0 } ?? MailStore.defaultClientID
     var ablageLabels: [String: String] = [:]   // Konto → Label „Ours/Ablage“
     var senders: [String: String] = [:]      // Absender → Gruppe (gelernt beim Sortieren)
     var ablageSince: [String: Double] = [:]  // Mail-ID → in die Ablage gelegt am
