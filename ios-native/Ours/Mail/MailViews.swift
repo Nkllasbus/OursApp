@@ -224,6 +224,7 @@ struct MailListView: View {
     @State private var newSub: MailGroup?
 
     private var pickedMails: [MailItem] { store.items(box).filter { picked.contains($0.id) } }
+    private var currentGroup: MailGroup? { if case .group(let id) = box { return store.group(id) }; return nil }
 
     private var title: String {
         switch box {
@@ -236,8 +237,34 @@ struct MailListView: View {
 
     var body: some View {
         let items = store.items(box)
-        let days = Dictionary(grouping: items) { Calendar.current.startOfDay(for: Date(timeIntervalSince1970: $0.date / 1000)) }.sorted { $0.key > $1.key }
         List(selection: selecting ? $picked : .constant(Set<String>())) {
+            cleanupSection
+            subfolderSection
+            infoSection(items)
+            mailSections(items)
+            moreRow
+        }
+        .listStyle(.insetGrouped)
+        .environment(\.editMode, .constant(selecting ? .active : .inactive))
+        .navigationTitle(selecting ? (picked.isEmpty ? "Auswählen" : "\(picked.count) ausgewählt") : title)
+        .navigationBarBackButtonHidden(selecting)
+        .toolbar { toolbarItems }
+        .overlay { if items.isEmpty && store.loading.contains(box.id) { ProgressView() } }
+        .refreshable {
+            await store.load(box)
+            if box == .inbox && store.auto { await store.autoSort() }
+            await store.refreshCounts()
+        }
+        .task { if items.isEmpty || box != .inbox { await store.load(box) } }
+        .sheet(item: Binding(get: { sorting.map { SortRef(mails: $0) } }, set: { sorting = $0?.mails })) { r in MailSortSheet(store: store, mails: r.mails, from: box) }
+        .sheet(item: $editGroup) { g in MailGroupSheet(store: store, group: g) }
+        .sheet(isPresented: $cleanup) { NavigationStack { MailCleanupView(store: store, box: box) } }
+        .sheet(item: $newSub) { p in MailGroupSheet(store: store, group: nil, parent: p.id) }
+        .sensoryFeedback(.selection, trigger: picked)
+        .onChange(of: sorting == nil) { _, closed in if closed && selecting { done() } }
+    }
+
+    @ViewBuilder private var cleanupSection: some View {
             if box == .inbox && !selecting && store.items(.inbox).count > 3 {
                 Section {
                     Button { cleanup = true } label: {
@@ -252,7 +279,10 @@ struct MailListView: View {
                     }
                 }
             }
-            if case .group(let gid) = box, let g = store.group(gid), !store.isSub(g), !selecting {
+    }
+
+    @ViewBuilder private var subfolderSection: some View {
+            if let g = currentGroup, !store.isSub(g), !selecting {
                 Section {
                     ForEach(store.children(of: g)) { k in
                         NavigationLink(value: MailBox.group(k.id)) {
@@ -268,15 +298,36 @@ struct MailListView: View {
                     if !store.children(of: g).isEmpty { Text("Darunter: Mails direkt in „\(g.name)“.") }
                 }
             }
+    }
+
+    @ViewBuilder private func infoSection(_ items: [MailItem]) -> some View {
             if box == .ablage {
                 Section { Label("Hier liegt nur, was du selbst hineinlegst. Nach \(store.ablageDays) Tagen kommt es in den Papierkorb.", systemImage: "clock.arrow.circlepath").font(.footnote).foregroundStyle(.secondary) }
             }
             if items.isEmpty && !store.loading.contains(box.id) {
                 Text(box == .inbox ? "Dein Eingang ist leer. 🎉" : "Hier sind noch keine Mails.").foregroundStyle(.secondary)
             }
+    }
+
+    @ViewBuilder private func mailSections(_ items: [MailItem]) -> some View {
+        let days = Dictionary(grouping: items) { Calendar.current.startOfDay(for: Date(timeIntervalSince1970: $0.date / 1000)) }.sorted { $0.key > $1.key }
             ForEach(days, id: \.key) { day, list in
                 Section(dayText(day)) {
                     ForEach(list) { m in
+                        row(m)
+                    }
+                }
+            }
+    }
+
+    @ViewBuilder private var moreRow: some View {
+            if store.hasMore(box) {
+                HStack { Spacer(); ProgressView(); Spacer() }
+                    .task { await store.load(box, more: true) }
+            }
+            }
+
+    @ViewBuilder private func row(_ m: MailItem) -> some View {
                         Group {
                             if selecting { MailRow(store: store, mail: m, box: box) }
                             else { NavigationLink(value: m) { MailRow(store: store, mail: m, box: box) } }
@@ -293,19 +344,9 @@ struct MailListView: View {
                                 if box != .ablage { Button { Task { await store.toAblage([m]) } } label: { Label("Ablage", systemImage: "clock.arrow.circlepath") }.tint(.gray) }
                             }
                             .contextMenu { MailMenu(store: store, mail: m, box: box, sort: { sorting = [m] }) }
-                    }
-                }
-            }
-            if store.hasMore(box) {
-                HStack { Spacer(); ProgressView(); Spacer() }
-                    .task { await store.load(box, more: true) }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .environment(\.editMode, .constant(selecting ? .active : .inactive))
-        .navigationTitle(selecting ? (picked.isEmpty ? "Auswählen" : "\(picked.count) ausgewählt") : title)
-        .navigationBarBackButtonHidden(selecting)
-        .toolbar {
+    }
+
+    @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
             ToolbarItem(placement: selecting ? .topBarLeading : .topBarTrailing) {
                 Button(selecting ? "Fertig" : "Auswählen") {
                     withAnimation { selecting.toggle(); picked = [] }
@@ -345,24 +386,10 @@ struct MailListView: View {
                     Button { Task { await store.autoSort() } } label: { Label("Jetzt sortieren", systemImage: "wand.and.stars") }
                 }
             }
-            if !selecting, case .group(let id) = box, let g = store.group(id) {
+            if !selecting, let g = currentGroup {
                 ToolbarItem(placement: .topBarTrailing) { Button { editGroup = g } label: { Image(systemName: "slider.horizontal.3") } }
             }
-        }
-        .overlay { if items.isEmpty && store.loading.contains(box.id) { ProgressView() } }
-        .refreshable {
-            await store.load(box)
-            if box == .inbox && store.auto { await store.autoSort() }
-            await store.refreshCounts()
-        }
-        .task { if items.isEmpty || box != .inbox { await store.load(box) } }
-        .sheet(item: Binding(get: { sorting.map { SortRef(mails: $0) } }, set: { sorting = $0?.mails })) { r in MailSortSheet(store: store, mails: r.mails, from: box) }
-        .sheet(item: $editGroup) { g in MailGroupSheet(store: store, group: g) }
-        .sheet(isPresented: $cleanup) { NavigationStack { MailCleanupView(store: store, box: box) } }
-        .sheet(item: $newSub) { p in MailGroupSheet(store: store, group: nil, parent: p.id) }
-        .sensoryFeedback(.selection, trigger: picked)
-        .onChange(of: sorting == nil) { _, closed in if closed && selecting { done() } }
-    }
+            }
 
     private func done() { withAnimation { selecting = false; picked = [] } }
 
