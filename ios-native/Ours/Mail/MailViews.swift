@@ -238,6 +238,7 @@ struct MailListView: View {
     var body: some View {
         let items = store.items(box)
         List(selection: selecting ? $picked : .constant(Set<String>())) {
+            bulkSection
             cleanupSection
             subfolderSection
             infoSection(items)
@@ -262,6 +263,18 @@ struct MailListView: View {
         .sheet(item: $newSub) { p in MailGroupSheet(store: store, group: nil, parent: p.id) }
         .sensoryFeedback(.selection, trigger: picked)
         .onChange(of: sorting == nil) { _, closed in if closed && selecting { done() } }
+    }
+
+    @ViewBuilder private var bulkSection: some View {
+        if let b = store.bulk, box == .inbox {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Sortiere den ganzen Eingang …").font(.subheadline.weight(.semibold))
+                    ProgressView(value: Double(b.0), total: Double(max(1, b.1)))
+                    Text("\(b.0) von \(b.1) geprüft · \(b.2) einsortiert").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 
     @ViewBuilder private var cleanupSection: some View {
@@ -383,7 +396,11 @@ struct MailListView: View {
             }
             if box == .inbox && !selecting && !store.groups.isEmpty && !store.items(.inbox).isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { Task { await store.autoSort() } } label: { Label("Jetzt sortieren", systemImage: "wand.and.stars") }
+                    Menu {
+                        Button("Neue Mails sortieren", systemImage: "wand.and.stars") { Task { await store.autoSort() } }
+                        Button("Ganzen Eingang sortieren", systemImage: "tray.full") { Task { await store.sortWholeInbox() } }
+                    } label: { Image(systemName: "wand.and.stars") }
+                    .disabled(store.bulk != nil)
                 }
             }
             if !selecting, let g = currentGroup {
@@ -801,6 +818,15 @@ struct MailSettingsSheet: View {
                     if store.auto {
                         Toggle("Mit Claude sortieren", isOn: Binding(get: { store.useAI }, set: { store.setAI($0) }))
                     }
+                    Button {
+                        Task { await store.sortWholeInbox() }
+                    } label: {
+                        HStack {
+                            Label("Ganzen Eingang jetzt sortieren", systemImage: "tray.full")
+                            if let b = store.bulk { Spacer(); Text("\(b.0)/\(b.1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+                        }
+                    }
+                    .disabled(store.bulk != nil || store.groups.isEmpty)
                 } header: { Text("Sortieren") } footer: {
                     Text(store.auto
                          ? "Neue Mails im Eingang landen in deinen Gruppen: zuerst nach Absendern, die du schon einmal einsortiert hast, dann nach den Stichwörtern der Gruppe\(store.useAI ? ", sonst entscheidet Claude anhand von Absender, Betreff und Vorschau (nur bei klaren Fällen)" : ""). In die Ablage kommt nie etwas automatisch."

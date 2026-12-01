@@ -466,6 +466,45 @@ final class MailStore {
         return max(0, Int(ceil((since + Double(ablageDays) * 864e5 - DB.nowMs) / 864e5)))
     }
 
+    /// Fortschritt beim Sortieren des ganzen Eingangs (geprüft, gesamt, verschoben)
+    var bulk: (Int, Int, Int)?
+
+    /// Den kompletten Eingang aller Konten nach den Regeln (und optional Claude) sortieren – auch alte Mails
+    func sortWholeInbox() async {
+        guard bulk == nil, !groups.isEmpty else { return }
+        bulk = (0, 0, 0)
+        var checked = 0, moved = 0
+        for a in accounts {
+            var ids: [String] = [], tok: String? = nil
+            repeat {
+                guard let r = try? await Gmail.shared.list(a, label: "INBOX", q: nil, pageToken: tok, max: 500) else { break }
+                ids += r.0; tok = r.1
+                bulk = (checked, (bulk?.1 ?? 0) + r.0.count, moved)
+            } while tok != nil && ids.count < 2000
+            for chunk in stride(from: 0, to: ids.count, by: 50).map({ Array(ids[$0..<min($0 + 50, ids.count)]) }) {
+                let mails = await withTaskGroup(of: MailItem?.self) { tg -> [MailItem] in
+                    var out: [MailItem] = [], it = chunk.makeIterator(), n = 0
+                    func add(_ id: String) { tg.addTask { (try? await Gmail.shared.metadata(a, id)).flatMap { MailItem.parse($0, acct: a) } } }
+                    while n < 8, let id = it.next() { add(id); n += 1 }
+                    while let r = await tg.next() { if let r { out.append(r) }; if let id = it.next() { add(id) } }
+                    return out
+                }
+                var plan: [String: [MailItem]] = [:], unknown: [MailItem] = []
+                for m in mails { if let g = suggestion(m) { plan[g.id, default: []].append(m) } else { unknown.append(m) } }
+                if useAI && !unknown.isEmpty, let res = try? await aiSort(unknown, groups) {
+                    for (m, gid) in zip(unknown, res) { if let gid { plan[gid, default: []].append(m) } }
+                }
+                for (gid, ms) in plan { if let g = group(gid) { await move(ms, to: g, learn: false); moved += ms.count } }
+                checked += chunk.count
+                bulk = (checked, bulk?.1 ?? checked, moved)
+            }
+        }
+        bulk = nil
+        info = moved > 0 ? "\(moved) von \(checked) Mails einsortiert" : "Keine passenden Mails gefunden (\(checked) geprüft)"
+        await load(.inbox)
+        await refreshCounts()
+    }
+
     /// Vorschlag nach den Regeln: gelernter Absender, sonst Stichwörter der Gruppe
     func suggestion(_ m: MailItem) -> MailGroup? {
         if let gid = senders[m.fromEmail], let g = group(gid) { return g }
