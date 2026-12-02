@@ -11,16 +11,23 @@ struct BudgetPlanView: View {
     @State private var editIncome: ExtraIncome?
     @State private var newIncome = false
     @State private var editPeriod = false
+    /// 0 = aktueller Zeitraum, 1…11 = Monate zurück
+    @State private var back = 0
 
     var body: some View {
-        let si = store.salaryInfo(), spend = store.periodSpend(si), inc = store.income(si)
-        let planned = store.budgets.values.reduce(0, +)
-        let spentB = store.budgets.keys.reduce(0) { $0 + (spend[$1] ?? 0) }
+        let si = store.salaryInfo(back: back), spend = store.periodSpend(si), inc = store.income(si)
+        let bud = store.budgets(for: si, back: back)
+        let planned = bud.values.reduce(0, +)
+        let spentB = bud.keys.reduce(0) { $0 + (spend[$1] ?? 0) }
         let free = inc.total - planned
-        let cats = Array(Set(store.budgets.keys).union(spend.keys))
+        let cats = Array(Set(bud.keys).union(spend.keys))
             .filter { !BudgetCats.income.contains($0) && !BudgetCats.noSpend.contains($0) }
-            .sorted { ((store.budgets[$0] != nil ? 0 : 1), -(spend[$0] ?? 0)) < ((store.budgets[$1] != nil ? 0 : 1), -(spend[$1] ?? 0)) }
+            .sorted { ((bud[$0] != nil ? 0 : 1), -(spend[$0] ?? 0)) < ((bud[$1] != nil ? 0 : 1), -(spend[$1] ?? 0)) }
         VStack(spacing: 16) {
+            PeriodSwitcher(store: store, back: $back)
+            if back > 0 {
+                PastSummary(store: store, si: si, budgets: bud, spend: spend)
+            }
             Card {
                 Text("ZUM EINTEILEN").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Text(Money.text(inc.total)).font(.system(size: 36, weight: .bold))
@@ -48,7 +55,7 @@ struct BudgetPlanView: View {
                 Button { newIncome = true } label: { Label("Weitere Einnahme hinzufügen", systemImage: "plus").font(.subheadline.weight(.semibold)) }
                 Button { editPeriod = true } label: {
                     HStack(spacing: 4) {
-                        Text("Zeitraum \(Gym.date(si.start).formatted(.dateTime.day().month())) – \(Gym.date(si.end).formatted(.dateTime.day().month())) · noch \(si.daysLeft) \(si.daysLeft == 1 ? "Tag" : "Tage")")
+                        Text("Zeitraum \(Gym.date(si.start).formatted(.dateTime.day().month())) – \(Gym.date(si.end).formatted(.dateTime.day().month()))" + (back > 0 ? " · abgeschlossen" : " · noch \(si.daysLeft) \(si.daysLeft == 1 ? "Tag" : "Tage")"))
                         Image(systemName: "chevron.right").font(.caption2)
                     }
                     .font(.caption).foregroundStyle(.secondary)
@@ -67,21 +74,29 @@ struct BudgetPlanView: View {
                 HStack {
                     Text("Kategorien").font(.title3.bold())
                     Spacer()
-                    Button { newBudget = true } label: { Label("Budget", systemImage: "plus") }
-                        .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    if back == 0 {
+                        Button { newBudget = true } label: { Label("Budget", systemImage: "plus") }
+                            .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    }
                 }
                 if cats.isEmpty { Text("Noch keine Ausgaben in diesem Zeitraum.").foregroundStyle(.secondary) }
                 ForEach(cats, id: \.self) { c in
-                    let b = store.budgets[c] ?? 0, v = spend[c] ?? 0
-                    Button { openCat = c } label: { BudgetRow(store: store, cat: c, budget: b, spent: v, daysLeft: si.daysLeft) }
+                    let b = bud[c] ?? 0, v = spend[c] ?? 0
+                    Button { openCat = c } label: { BudgetRow(store: store, cat: c, budget: b, spent: v, daysLeft: si.daysLeft, past: back > 0) }
                         .buttonStyle(PressStyle())
                 }
             }
-            Text("Bei 80 % und 100 % eines Budgets bekommst du eine Mitteilung (Du → Mitteilungen).")
-                .font(.caption).foregroundStyle(.secondary)
+            if back == 0 {
+                Text("Bei 80 % und 100 % eines Budgets bekommst du eine Mitteilung (Du → Mitteilungen).")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            YearReview(store: store, back: $back)
         }
+        .onAppear { store.snapshotBudgets() }
+        .onChange(of: store.budgets) { store.snapshotBudgets() }
+        .sensoryFeedback(.selection, trigger: back)
         .sheet(item: Binding(get: { openCat.map { CatRef(id: $0) } }, set: { openCat = $0?.id })) { ref in
-            CategorySheet(store: store, cat: ref.id, openTx: $openTx)
+            CategorySheet(store: store, cat: ref.id, openTx: $openTx, back: back)
         }
         .sheet(isPresented: $newBudget) { BudgetEditSheet(store: store, cat: nil) }
         .sheet(isPresented: $editSalary) { SalarySheet(store: store) }
@@ -99,6 +114,7 @@ struct BudgetRow: View {
     let budget: Int
     let spent: Int
     let daysLeft: Int
+    var past = false
 
     var body: some View {
         let lv = budget == 0 ? 0 : spent >= budget ? 2 : Double(spent) >= Double(budget) * 0.8 ? 1 : 0
@@ -117,10 +133,11 @@ struct BudgetRow: View {
             if budget > 0 {
                 ProgressView(value: min(1, Double(spent) / Double(budget))).tint(col)
             }
-            Text(budget == 0 ? "Kein Budget festgelegt"
+            Text(budget == 0 ? (past ? "Ohne Budget" : "Kein Budget festgelegt")
+                 : past ? (left >= 0 ? "Geschafft ✓ · \(Money.text(left)) übrig" : "Nicht geschafft · \(Money.text(-left)) drüber")
                  : lv == 2 ? "\(Money.text(-left)) über dem Budget"
                  : "noch \(Money.text(left))\(left > 0 ? " · \(Money.text(left / max(1, daysLeft))) pro Tag" : "")\(lv == 1 ? " · fast aufgebraucht" : "")")
-                .font(.caption).foregroundStyle(lv == 2 ? BudgetCats.red : Color.secondary)
+                .font(.caption).foregroundStyle(lv == 2 ? BudgetCats.red : (past && budget > 0 ? BudgetCats.green : Color.secondary))
         }
         .padding(14)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -132,6 +149,7 @@ struct CategorySheet: View {
     let store: BudgetStore
     let cat: String
     @Binding var openTx: Transaction?
+    var back = 0
     @Environment(\.dismiss) private var dismiss
     @State private var editAdj: BudgetAdjustment?
     @State private var newAdj = false
@@ -139,7 +157,7 @@ struct CategorySheet: View {
     @State private var showTx: Transaction?
 
     var body: some View {
-        let si = store.salaryInfo(), b = store.budgets[cat] ?? 0
+        let si = store.salaryInfo(back: back), b = store.budgets(for: si, back: back)[cat] ?? 0
         let list = store.periodTx(si, cat: cat)
         let raw = list.reduce(0) { $0 - $1.amount }
         let adj = store.adjustments(si, cat: cat), adjSum = adj.reduce(0) { $0 + $1.a }
@@ -594,6 +612,122 @@ struct ContractEditSheet: View {
                 kind = r["kind"] as? String ?? "abo"; every = r["every"] as? String ?? "month"
                 start = Gym.date(r["start"] as? String ?? Gym.iso(Date())); cat = r["cat"] as? String ?? "Sonstiges"
             }
+        }
+    }
+}
+
+
+/// ‹ November 2026 › – bis zu 11 Monate zurück
+struct PeriodSwitcher: View {
+    let store: BudgetStore
+    @Binding var back: Int
+
+    var body: some View {
+        let si = store.salaryInfo(back: back)
+        HStack {
+            Button { withAnimation(.snappy) { back = min(11, back + 1) } } label: { Image(systemName: "chevron.left").frame(width: 36, height: 36) }
+                .disabled(back >= 11)
+            Spacer()
+            VStack(spacing: 1) {
+                Text(title(si)).font(.headline)
+                if back > 0 { Button("Zum aktuellen Monat") { withAnimation(.snappy) { back = 0 } }.font(.caption.weight(.semibold)) }
+                else { Text("aktueller Zeitraum").font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer()
+            Button { withAnimation(.snappy) { back = max(0, back - 1) } } label: { Image(systemName: "chevron.right").frame(width: 36, height: 36) }
+                .disabled(back == 0)
+        }
+    }
+
+    private func title(_ si: SalaryInfo) -> String {
+        let s = Gym.date(si.start), e = Gym.date(si.end)
+        // ganzer Kalendermonat: „November 2026“, sonst „23. Okt. – 22. Nov.“
+        if Calendar.current.component(.day, from: s) == 1 && Calendar.current.isDate(s, equalTo: e, toGranularity: .month) {
+            return s.formatted(.dateTime.month(.wide).year())
+        }
+        return "\(s.formatted(.dateTime.day().month(.abbreviated))) – \(e.formatted(.dateTime.day().month(.abbreviated).year()))"
+    }
+}
+
+/// abgeschlossener Monat: wie viele Budgets geschafft
+struct PastSummary: View {
+    let store: BudgetStore
+    let si: SalaryInfo
+    let budgets: [String: Int]
+    let spend: [String: Int]
+
+    var body: some View {
+        let ok = budgets.filter { (spend[$0.key] ?? 0) <= $0.value }.count
+        let total = budgets.count
+        let spent = spend.filter { !BudgetCats.income.contains($0.key) && !BudgetCats.noSpend.contains($0.key) }.values.reduce(0, +)
+        Card {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle().stroke(Color(.systemGray5), lineWidth: 8)
+                    Circle().trim(from: 0, to: total == 0 ? 0 : Double(ok) / Double(total))
+                        .stroke(ok == total ? BudgetCats.green : Color(hex: 0xC98B4E), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Text("\(ok)/\(total)").font(.headline.monospacedDigit())
+                }
+                .frame(width: 70, height: 70)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(total == 0 ? "Keine Budgets in diesem Monat" : ok == total ? "Alle Budgets geschafft 🎉" : "\(ok) von \(total) Budgets geschafft")
+                        .font(.headline)
+                    Text("Ausgegeben: \(Money.text(spent))").font(.subheadline).foregroundStyle(.secondary)
+                    if store.budgetHist[si.start] == nil && total > 0 {
+                        Text("Verglichen mit deinen heutigen Budgets").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+}
+
+/// Jahresrückblick: die letzten 12 Monate auf einen Blick, antippen zum Hinspringen
+struct YearReview: View {
+    let store: BudgetStore
+    @Binding var back: Int
+
+    var body: some View {
+        let rows: [(Int, SalaryInfo, Int, Int, Int)] = (0..<12).map { b in
+            let si = store.salaryInfo(back: b), sp = store.periodSpend(si), bud = store.budgets(for: si, back: b)
+            let ok = bud.filter { (sp[$0.key] ?? 0) <= $0.value }.count
+            let spent = sp.filter { !BudgetCats.income.contains($0.key) && !BudgetCats.noSpend.contains($0.key) }.values.reduce(0, +)
+            return (b, si, ok, bud.count, spent)
+        }
+        let maxSpent = max(1, rows.map(\.4).max() ?? 1)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Rückblick (12 Monate)").font(.title3.bold())
+            VStack(spacing: 0) {
+                ForEach(rows, id: \.0) { r in
+                    Button { withAnimation(.snappy) { back = r.0 } } label: {
+                        HStack(spacing: 10) {
+                            Text(Gym.date(r.1.start).formatted(.dateTime.month(.abbreviated).year(.twoDigits)))
+                                .font(.subheadline).frame(width: 64, alignment: .leading).foregroundStyle(.primary)
+                            GeometryReader { g in
+                                Capsule().fill(r.3 > 0 && r.2 < r.3 ? Color(hex: 0xC98B4E) : OursPage.budget.color)
+                                    .frame(width: max(4, g.size.width * CGFloat(r.4) / CGFloat(maxSpent)), height: 8)
+                                    .frame(maxHeight: .infinity, alignment: .center)
+                            }
+                            .frame(height: 20)
+                            Text(Money.text(r.4)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 80, alignment: .trailing)
+                            Group {
+                                if r.0 == 0 { Text("läuft").foregroundStyle(.secondary) }
+                                else if r.3 == 0 { Text("–").foregroundStyle(.secondary) }
+                                else { Text("\(r.2)/\(r.3)").foregroundStyle(r.2 == r.3 ? BudgetCats.green : Color(hex: 0xC98B4E)) }
+                            }
+                            .font(.caption.weight(.semibold).monospacedDigit()).frame(width: 36, alignment: .trailing)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(r.0 == back ? Color(.tertiarySystemFill) : Color.clear)
+                    }
+                    .buttonStyle(.plain)
+                    if r.0 < 11 { Divider().padding(.leading, 14) }
+                }
+            }
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            Text("Balken = Ausgaben im Monat · Zahl = geschaffte Budgets. Antippen zeigt den Monat.").font(.caption).foregroundStyle(.secondary)
         }
     }
 }

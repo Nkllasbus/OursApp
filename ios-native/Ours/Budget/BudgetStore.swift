@@ -91,6 +91,7 @@ final class BudgetStore {
         rawTx = Dictionary(uniqueKeysWithValues: DB.dict(v["tx"]).compactMap { k, x in Transaction.parse(k, x).map { (k, $0) } })
         rules = DB.dict(v["rules"]).compactMapValues { $0 as? String }
         budgets = DB.dict(v["budgets"]).mapValues { Int(DB.num($0)) }.filter { $0.value > 0 }
+        budgetHist = DB.dict(v["budgetHist"]).mapValues { DB.dict($0).mapValues { Int(DB.num($0)) }.filter { $0.value > 0 } }
         contractMeta = DB.dict(v["contracts"]).mapValues { DB.dict($0) }
         eb = DB.dict(v["eb"]).mapValues { DB.dict($0) }
         alias = DB.dict(v["alias"]).compactMapValues { $0 as? String }
@@ -371,6 +372,35 @@ final class BudgetStore {
         if d <= t || (first.date.prefix(7) == Gym.iso(t).prefix(7) && (Int(first.date.suffix(2)) ?? 0) >= day - 3) { d = on(1) }
         let n = min(3, sal.count)
         return (d, sal.prefix(3).reduce(0) { $0 + $1.amount } / n)
+    }
+
+    /// Budgets je Zeitraum (fin.budgetHist/<Start>) – damit alte Monate mit den damaligen Budgets verglichen werden
+    var budgetHist: [String: [String: Int]] = [:]
+
+    func budgets(for si: SalaryInfo, back: Int) -> [String: Int] {
+        back == 0 ? budgets : (budgetHist[si.start] ?? budgets)
+    }
+
+    /// aktuelle Budgets für diesen Zeitraum festhalten (für den Rückblick)
+    func snapshotBudgets() {
+        let si = salaryInfo()
+        guard !budgets.isEmpty, budgetHist[si.start] != budgets else { return }
+        budgetHist[si.start] = budgets
+        fin.child("budgetHist/\(si.start)").put(budgets)
+    }
+
+    /// Zeitraum „back“ Monate zurück (0 = aktuell)
+    func salaryInfo(back: Int) -> SalaryInfo {
+        guard back > 0 else { return salaryInfo() }
+        let cal = Calendar.current
+        let s0 = cal.date(byAdding: .month, value: -back, to: Self.periodStart(day: periodDay))!
+        var start = Gym.iso(s0)
+        let end = Gym.iso(cal.date(byAdding: .day, value: -1, to: cal.date(byAdding: .month, value: 1, to: s0)!)!)
+        let prev = Gym.iso(cal.date(byAdding: .month, value: -1, to: s0)!)
+        if let since = periodSince, since < start, since > prev { start = since }
+        // Einkommen damals: Gehalt, das in den Zeitraum fiel (sonst eigener Betrag)
+        let sal = allTx.filter { $0.amount > 0 && !$0.ex && cat($0) == "Gehalt" && $0.date >= start && $0.date <= end }.reduce(0) { $0 + $1.amount }
+        return SalaryInfo(start: start, end: end, amount: sal > 0 ? sal : salaryManual, fromSalary: sal > 0, manual: sal == 0 && salaryManual > 0, daysLeft: 0)
     }
 
     func salaryInfo() -> SalaryInfo {
