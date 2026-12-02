@@ -29,7 +29,7 @@ struct MailError: LocalizedError {
 /// Gmail-API mit Anmeldung über Google (OAuth mit PKCE, iOS-Client ohne Geheimnis) – mehrere Konten
 actor Gmail {
     static let shared = Gmail()
-    static let scope = "https://www.googleapis.com/auth/gmail.modify"
+    static let scope = "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic"
     private let api = "https://gmail.googleapis.com/gmail/v1/users/me"
     private var access: [String: (String, Date)] = [:]
 

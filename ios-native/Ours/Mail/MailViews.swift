@@ -8,6 +8,7 @@ private let mailBlue = Color(hex: 0x2F72C4)
 struct MailView: View {
     @Environment(Session.self) private var session
     @Environment(\.horizontalSizeClass) private var size
+    @Environment(\.scenePhase) private var phase
     @State private var store = MailStore()
     @State private var selected: MailBox? = .inbox
     @State private var editGroup: MailGroup?
@@ -55,7 +56,14 @@ struct MailView: View {
         .task {
             if let uid = session.uid { store.start(uid: uid) }
             await store.refreshAll()
+            // solange die Mailseite offen ist: alle 90 Sekunden nach neuen Mails schauen und sortieren
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 90_000_000_000)
+                if Task.isCancelled { break }
+                await store.refreshAll()
+            }
         }
+        .onChange(of: phase) { _, p in if p == .active { Task { await store.refreshAll() } } }
     }
 }
 
@@ -104,6 +112,10 @@ struct MailOverview: View {
                                                            : subs.map(\.name).joined(separator: " · "))
                             }
                             .contextMenu { Button("Gruppe bearbeiten", systemImage: "pencil") { editGroup = g } }
+                        }
+                        NavigationLink(value: MailBox.all) {
+                            BoxTile(title: "Alle Mails", symbol: "tray.2.fill", color: Color(hex: 0x5A5BB8), unread: 0,
+                                    line: "Eingang, Gruppen, Ablage und Archiv – nur ohne Gelöschte")
                         }
                         NavigationLink(value: MailBox.ablage) {
                             BoxTile(title: "Ablage", symbol: "clock.arrow.circlepath", color: Color(.systemGray), unread: 0,
@@ -801,6 +813,8 @@ struct MailSettingsSheet: View {
     @State private var adding = false
     @State private var addErr: String?
 
+    private func reconnect() { add() }
+
     private func add() {
         adding = true; addErr = nil
         Task {
@@ -827,10 +841,33 @@ struct MailSettingsSheet: View {
                         }
                     }
                     .disabled(store.bulk != nil || store.groups.isEmpty)
+                    if let l = store.lastSort {
+                        LabeledContent("Zuletzt sortiert", value: l.formatted(.dateTime.hour().minute()))
+                    }
+                    if let e = store.aiError, store.useAI {
+                        Text("Claude konnte nicht sortieren: \(e)").font(.footnote).foregroundStyle(.red)
+                    }
                 } header: { Text("Sortieren") } footer: {
                     Text(store.auto
                          ? "Neue Mails im Eingang landen in deinen Gruppen: zuerst nach Absendern, die du schon einmal einsortiert hast, dann nach den Stichwörtern der Gruppe\(store.useAI ? ", sonst entscheidet Claude anhand von Absender, Betreff und Vorschau (nur bei klaren Fällen)" : ""). In die Ablage kommt nie etwas automatisch."
                          : "Aus: Du sortierst selbst – Mail nach links wischen oder gedrückt halten. Mit „Jetzt sortieren“ im Eingang kannst du die Regeln auch einmalig anwenden.")
+                }
+                Section {
+                    Toggle("Auch bei Google sortieren", isOn: Binding(get: { store.useFilters }, set: { store.setFilters($0) }))
+                    if store.useFilters {
+                        Button { Task { await store.syncFilters() } } label: {
+                            HStack { Label("Filter jetzt anlegen", systemImage: "line.3.horizontal.decrease.circle"); if store.filterBusy { Spacer(); ProgressView() } }
+                        }
+                        .disabled(store.filterBusy || store.senders.isEmpty)
+                        ForEach(Array(store.filterScopeMissing).sorted(), id: \.self) { a in
+                            Button { reconnect() } label: {
+                                Label("\(a): bitte neu verbinden, damit Google sortieren darf", systemImage: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                    }
+                } header: { Text("Auch wenn die App zu ist") } footer: {
+                    Text("Für jeden Absender, den du dir merken lässt, legt Ours in Gmail einen Filter an. Dann sortiert Google neue Mails dieses Absenders sofort in die Gruppe – auch wenn Ours geschlossen ist. Stichwörter und Claude wirken nur, wenn du Ours öffnest (bei offener Mailseite alle 90 Sekunden).")
                 }
                 Section {
                     Stepper("Nach \(store.ablageDays) Tagen löschen", value: Binding(get: { store.ablageDays }, set: { store.setDays($0) }), in: 1...365,

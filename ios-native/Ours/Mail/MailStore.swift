@@ -134,6 +134,10 @@ final class MailStore {
         useAI = (s["ai"] as? Bool) ?? false
         let d = Int(DB.num(s["days"])); ablageDays = d > 0 ? d : 30
         if let c = s["clientId"] as? String, !c.isEmpty { clientID = c; UserDefaults.standard.set(c, forKey: "mail.clientID") }
+        useFilters = (s["filters"] as? Bool) ?? true
+        filterIDs = DB.dict(v["filters"]).reduce(into: [:]) { out, kv in
+            out[Self.unkey(kv.key)] = DB.dict(kv.value).reduce(into: [String: String]()) { $0[Self.unkey($1.key)] = $1.value as? String }
+        }
         ablageLabels = DB.dict(s["ablage"]).reduce(into: [:]) { $0[Self.unkey($1.key)] = $1.value as? String }
         groups = DB.dict(v["groups"]).compactMap { id, raw in
             let g = DB.dict(raw)
@@ -202,6 +206,7 @@ final class MailStore {
     // MARK: Labels in allen Konten
 
     @ObservationIgnored private var labelsChecked = false
+    @ObservationIgnored private var filtersSynced = false
 
     /// in jedem Konto die Labels der Gruppen und der Ablage sicherstellen
     func ensureLabels(force: Bool = false) async {
@@ -268,7 +273,7 @@ final class MailStore {
             } catch { self.error = error.localizedDescription }
         }
         ref.child("groups/\(g.id)").drop()
-        for (s, gid) in senders where gid == g.id { ref.child("senders/\(Self.key(s))").drop() }
+        for (s, gid) in senders where gid == g.id { forgetSender(s) }
         groups.removeAll { $0.id == g.id }
         lists["g-" + g.id] = nil
     }
@@ -279,7 +284,65 @@ final class MailStore {
         for (i, g) in l.enumerated() { if let j = groups.firstIndex(where: { $0.id == g.id }) { groups[j].order = Double(i) } }
     }
 
-    func forgetSender(_ s: String) { senders[s] = nil; ref.child("senders/\(Self.key(s))").drop() }
+    func forgetSender(_ s: String) {
+        senders[s] = nil; ref.child("senders/\(Self.key(s))").drop()
+        Task { await removeFilters(sender: s) }
+    }
+
+    // MARK: Filter bei Google (sortieren auch, wenn die App zu ist)
+
+    var useFilters = true
+    var filterScopeMissing: Set<String> = []   // Konten, die neu verbunden werden müssen
+    var filterBusy = false
+    /// Konto → Absender → Filter-ID
+    var filterIDs: [String: [String: String]] = [:]
+
+    func setFilters(_ on: Bool) {
+        useFilters = on; ref.child("settings/filters").put(on)
+        Task { if on { await syncFilters() } else { for s in senders.keys { await removeFilters(sender: s) } } }
+    }
+
+    /// Filter „von Absender → Label der Gruppe, nicht in den Eingang“ in allen Konten anlegen
+    func ensureFilters(sender: String, group g: MailGroup) async {
+        for a in accounts {
+            guard let label = g.labels[a] else { continue }
+            if let old = filterIDs[a]?[sender] { try? await Gmail.shared.delete(a, "/settings/filters/\(old)") }
+            do {
+                let d = try await Gmail.shared.post(a, "/settings/filters", ["criteria": ["from": sender], "action": ["addLabelIds": [label], "removeLabelIds": ["INBOX"]]])
+                if let id = d["id"] as? String { filterIDs[a, default: [:]][sender] = id; ref.child("filters/\(Self.ak(a))/\(Self.key(sender))").put(id) }
+                filterScopeMissing.remove(a)
+            } catch {
+                let t = error.localizedDescription
+                if t.contains("verweigert") || t.lowercased().contains("scope") || t.lowercased().contains("insufficient") { filterScopeMissing.insert(a) }
+                else if t.lowercased().contains("exists") {
+                    // gibt es schon (z. B. von einem anderen Gerät): ID suchen
+                    if let all = try? await Gmail.shared.get(a, "/settings/filters"), let list = all["filter"] as? [[String: Any]],
+                       let hit = list.first(where: { DB.dict($0["criteria"])["from"] as? String == sender }), let id = hit["id"] as? String {
+                        filterIDs[a, default: [:]][sender] = id; ref.child("filters/\(Self.ak(a))/\(Self.key(sender))").put(id)
+                    }
+                }
+            }
+        }
+    }
+
+    func removeFilters(sender: String) async {
+        for a in accounts {
+            guard let id = filterIDs[a]?[sender] else { continue }
+            try? await Gmail.shared.delete(a, "/settings/filters/\(id)")
+            filterIDs[a]?[sender] = nil; ref.child("filters/\(Self.ak(a))/\(Self.key(sender))").drop()
+        }
+    }
+
+    /// für alle gelernten Absender fehlende Filter anlegen
+    func syncFilters() async {
+        guard useFilters, !filterBusy else { return }
+        filterBusy = true; defer { filterBusy = false }
+        for (s, gid) in senders {
+            guard let g = group(gid) else { continue }
+            if accounts.allSatisfy({ filterIDs[$0]?[s] != nil || g.labels[$0] == nil }) { continue }
+            await ensureFilters(sender: s, group: g)
+        }
+    }
 
     // MARK: Listen laden
 
@@ -289,7 +352,7 @@ final class MailStore {
         case .inbox: return ("INBOX", nil)
         case .group(let id): return group(id)?.labels[a].map { ($0, nil) }
         case .ablage: return ablageLabels[a].map { ($0, nil) }
-        case .all: return (nil, "-in:spam -in:trash")
+        case .all: return (nil, "-in:spam -in:trash -in:sent -in:drafts")
         }
     }
 
@@ -356,6 +419,7 @@ final class MailStore {
         await ensureLabels()
         await load(.inbox)
         if auto { await autoSort() }
+        if useFilters && !filtersSynced { filtersSynced = true; await syncFilters() }
         await cleanAblage()
         await refreshCounts()
     }
@@ -381,7 +445,10 @@ final class MailStore {
                 for var m in ms { m.labels = m.labels.filter { !removable.contains($0) } + [l]; moved.append(m) }
             }
             for m in mails { ablageSince[m.id] = nil; ref.child("temp/\(m.id)").drop() }
-            if learn { for m in mails where !m.fromEmail.isEmpty { senders[m.fromEmail] = g.id; ref.child("senders/\(Self.key(m.fromEmail))").put(g.id) } }
+            if learn {
+                for m in mails where !m.fromEmail.isEmpty { senders[m.fromEmail] = g.id; ref.child("senders/\(Self.key(m.fromEmail))").put(g.id) }
+                if useFilters { let ss = Set(mails.map(\.fromEmail)).filter { !$0.isEmpty }; let gg = g; Task { for x in ss { await self.ensureFilters(sender: x, group: gg) } } }
+            }
             removeLocal(mails)
             lists["g-" + g.id] = (moved + (lists["g-" + g.id] ?? [])).sorted { $0.date > $1.date }
             info = mails.count == 1 ? "In „\(g.name)“ verschoben" : "\(mails.count) Mails in „\(g.name)“ verschoben"
@@ -407,6 +474,9 @@ final class MailStore {
         do {
             for (a, ms) in byAcct(mails) { try await Gmail.shared.modify(a, ms.map(\.id), add: ["INBOX"], remove: allOurs(a)) }
             for m in mails { ablageSince[m.id] = nil; ref.child("temp/\(m.id)").drop() }
+            // selbst zurückgeholt: nicht wieder automatisch wegsortieren
+            var keep = UserDefaults.standard.stringArray(forKey: "mail.keep.\(uid)") ?? []
+            keep += mails.map(\.id); UserDefaults.standard.set(Array(keep.suffix(2000)), forKey: "mail.keep.\(uid)")
             removeLocal(mails)
             lists["inbox"] = (mails + (lists["inbox"] ?? [])).sorted { $0.date > $1.date }
         } catch { self.error = error.localizedDescription }
@@ -541,24 +611,33 @@ final class MailStore {
     func autoSort() async {
         let sortable = groups
         guard !sortable.isEmpty else { return }
-        var done = Set(UserDefaults.standard.stringArray(forKey: "mail.sorted.\(uid)") ?? [])
-        let fresh = (lists["inbox"] ?? []).filter { !done.contains($0.id) }
+        // Regeln (Absender, Stichwörter) prüfen jedes Mal alle Mails im Eingang – auch alte, sobald es eine passende Regel gibt.
+        // Ausnahme: Mails, die du selbst zurück in den Eingang geholt hast. Claude fragt Ours pro Mail nur einmal.
+        let keep = Set(UserDefaults.standard.stringArray(forKey: "mail.keep.\(uid)") ?? [])
+        var aiDone = Set(UserDefaults.standard.stringArray(forKey: "mail.ai.\(uid)") ?? [])
+        let fresh = (lists["inbox"] ?? []).filter { !keep.contains($0.id) }
         guard !fresh.isEmpty else { return }
         var plan: [String: [MailItem]] = [:], unknown: [MailItem] = []
         for m in fresh {
-            if let g = suggestion(m) { plan[g.id, default: []].append(m) } else { unknown.append(m) }
+            if let g = suggestion(m) { plan[g.id, default: []].append(m) } else if !aiDone.contains(m.id) { unknown.append(m) }
         }
         if useAI && !unknown.isEmpty {
-            if let res = try? await aiSort(unknown, sortable) {
-                for (m, gid) in zip(unknown, res) { if let gid { plan[gid, default: []].append(m) } }
-            }
+            do {
+                let res = try await aiSort(Array(unknown.prefix(50)), sortable)
+                for (m, gid) in zip(unknown.prefix(50), res) { if let gid { plan[gid, default: []].append(m) } }
+                for m in unknown.prefix(50) { aiDone.insert(m.id) }
+                UserDefaults.standard.set(Array(aiDone.suffix(4000)), forKey: "mail.ai.\(uid)")
+                aiError = nil
+            } catch { aiError = error.localizedDescription }
         }
         var n = 0
         for (gid, mails) in plan { if let g = group(gid) { await move(mails, to: g, learn: false); n += mails.count } }
-        for m in fresh { done.insert(m.id) }
-        UserDefaults.standard.set(Array(done.suffix(3000)), forKey: "mail.sorted.\(uid)")
+        lastSort = Date()
         if n > 0 { info = "\(n) \(n == 1 ? "Mail" : "Mails") automatisch sortiert" }
     }
+
+    var lastSort: Date?
+    var aiError: String?
 
     private func aiSort(_ mails: [MailItem], _ gs: [MailGroup]) async throws -> [String?] {
         guard let user = Auth.auth().currentUser else { return [] }
