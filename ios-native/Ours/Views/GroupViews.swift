@@ -183,25 +183,7 @@ struct GroupDetailView: View {
                     }
                 }
 
-                Section("Gemeinsam") {
-                    let visible = g.spaces.filter { store.canSee($0, in: g) }
-                    if visible.isEmpty {
-                        Text("Noch nichts geteilt. Kalender, Einkaufslisten und mehr kommen hier dazu, sobald ihr sie nutzt.")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    ForEach(visible) { s in
-                        if g.isFamily && s.adults && g.canManage(store.uid) {
-                            Toggle(isOn: Binding(get: { !s.parents }, set: { store.setParentsOnly(s, in: g, !$0) })) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Label(spaceTitle(s, in: g), systemImage: SpaceType.symbol[s.type] ?? "square.grid.2x2")
-                                    Text("Auch für Erwachsene (nicht nur Eltern)").font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                        } else {
-                            Label(spaceTitle(s, in: g), systemImage: SpaceType.symbol[s.type] ?? "square.grid.2x2")
-                        }
-                    }
-                }
+                GroupSharingSection(group: g)
 
                 Section {
                     if adult {
@@ -714,6 +696,112 @@ struct ImportSheet: View {
                 errorText = "Das hat nicht geklappt. Sind die neuen Firebase-Regeln schon eingefügt?"
                 busy = false
             }
+        }
+    }
+}
+
+
+/// Je Gruppe einstellen, was geteilt wird: Kalender, Einkauf, Rezepte, Haushalt, Ausgaben, Reisen, Gym
+struct GroupSharingSection: View {
+    let group: OursGroup
+    @Environment(GroupStore.self) private var store
+    @State private var asking: String?
+    @State private var removing: GroupSpace?
+    @State private var busy: String?
+    @State private var errorText: String?
+
+    var body: some View {
+        let g = group, manage = g.canManage(store.uid)
+        Section {
+            ForEach(SpaceType.shareable, id: \.self) { type in
+                let sp = g.space(type)
+                let visible = sp.map { store.canSee($0, in: g) } ?? true
+                if visible && (manage || sp != nil) {
+                    row(type, sp, manage)
+                }
+            }
+        } header: {
+            Text("Was teilt ihr?")
+        } footer: {
+            Text(manage ? "Schalte ein, was \(g.isFamily ? "eure Familie" : "ihr") gemeinsam nutzt. Ausschalten nimmt den Zugriff der anderen weg – die Daten bleiben bei dir." :
+                 "Was geteilt wird, legen \(g.isFamily ? "die Eltern" : "die Mitglieder") fest.")
+        }
+        .confirmationDialog("\(SpaceType.label[asking ?? ""] ?? "") teilen", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible) {
+            if let t = asking {
+                Button("Meine bisherigen Einträge teilen") { run(t, mine: true) }
+                Button("Neu und leer anfangen") { run(t, mine: false) }
+            }
+        } message: {
+            Text("Sollen die anderen deine vorhandenen Einträge sehen, oder fangt ihr gemeinsam neu an?")
+        }
+        .confirmationDialog("Nicht mehr teilen?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+            Button("Nicht mehr teilen", role: .destructive) { if let s = removing { store.unshare(s, in: group) }; removing = nil }
+        } message: {
+            Text("Die anderen in „\(group.name)“ sehen \(SpaceType.label[removing?.type ?? ""] ?? "das") dann nicht mehr. Die Einträge bleiben bei dir.")
+        }
+        .alert("Hinweis", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) { Button("OK") {} } message: { Text(errorText ?? "") }
+        .sensoryFeedback(.selection, trigger: group.spaces.count)
+    }
+
+    @ViewBuilder private func row(_ type: String, _ sp: GroupSpace?, _ manage: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Image(systemName: SpaceType.symbol[type] ?? "square.grid.2x2")
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(color(type), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(SpaceType.label[type] ?? type)
+                    Text(SpaceType.inApp.contains(type) ? (SpaceType.shareHint[type] ?? "") : "Kommt bald in der App")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if busy == type { ProgressView() }
+                else if manage {
+                    Toggle("", isOn: Binding(get: { sp != nil }, set: { on in
+                        if on { if store.pointers[type] != nil && type != "shopping" && !store.groups.contains(where: { $0.space(type)?.sid == store.pointers[type] }) { asking = type } else { run(type, mine: false) } }
+                        else if let sp { removing = sp }
+                    }))
+                    .labelsHidden()
+                } else if sp != nil {
+                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                }
+            }
+            if let sp {
+                // Familie: Ausgaben auch für Erwachsene freigeben
+                if group.isFamily && sp.adults && group.canManage(store.uid) {
+                    Toggle("Auch für Erwachsene (nicht nur Eltern)", isOn: Binding(get: { !sp.parents }, set: { store.setParentsOnly(sp, in: group, !$0) }))
+                        .font(.subheadline).padding(.leading, 42)
+                }
+                // geteilt, aber auf meiner Seite steht noch mein eigener Bereich
+                if ["recipes", "gym", "budget", "chores", "trips"].contains(type), let mine = store.pointers[type], mine != sp.sid {
+                    Button { store.usePointer(type, sp.sid) } label: {
+                        Label("Auf meiner Seite die von „\(group.name)“ zeigen", systemImage: "arrow.left.arrow.right")
+                    }
+                    .font(.subheadline).padding(.leading, 42)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func color(_ t: String) -> Color {
+        switch t {
+        case "calendar": return OursPage.calendar.color
+        case "recipes": return OursPage.recipes.color
+        case "chores": return OursPage.chores.color
+        case "budget": return OursPage.budget.color
+        case "trips": return OursPage.trips.color
+        case "gym": return OursPage.gym.color
+        default: return Color(hex: 0xD98E30)
+        }
+    }
+
+    private func run(_ type: String, mine: Bool) {
+        busy = type
+        Task {
+            do { try await store.share(type, in: group, useMine: mine) } catch { errorText = error.localizedDescription }
+            busy = nil
         }
     }
 }

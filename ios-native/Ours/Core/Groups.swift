@@ -50,7 +50,7 @@ enum GroupKind: String, CaseIterable, Identifiable {
 enum SpaceType {
     static let label: [String: String] = [
         "calendar": "Kalender", "chores": "Haushalt", "recipes": "Rezepte", "trips": "Reisen",
-        "budget": "Gemeinsames Budget", "shopping": "Einkaufslisten", "pocket": "Kinder-Konto", "gym": "Gym",
+        "budget": "Gemeinsame Ausgaben", "shopping": "Einkaufslisten", "pocket": "Kinder-Konto", "gym": "Gym",
     ]
     static let symbol: [String: String] = [
         "calendar": "calendar", "chores": "house.fill", "recipes": "fork.knife", "trips": "airplane",
@@ -60,6 +60,19 @@ enum SpaceType {
     static let adultsOnly: Set<String> = ["budget"]
     /// Diese Bereiche kann man aus der Webseite in eine Gruppe übernehmen
     static let importable = ["calendar", "chores", "recipes", "trips", "budget"]
+    /// Was eine Gruppe teilen kann (Reihenfolge in den Gruppen-Einstellungen)
+    static let shareable = ["calendar", "shopping", "recipes", "chores", "budget", "trips", "gym"]
+    static let shareHint: [String: String] = [
+        "calendar": "Gemeinsame Termine in einem eigenen Kalender",
+        "shopping": "Einkaufslisten, live für alle",
+        "recipes": "Eine gemeinsame Rezeptsammlung",
+        "chores": "Aufgaben im Haushalt verteilen",
+        "budget": "Gemeinsame Ausgaben – eure privaten Konten bleiben privat",
+        "trips": "Reisen mit Packliste und Plan",
+        "gym": "Gemeinsamer Trainingsplan und Übungen",
+    ]
+    /// Seiten, die es in der App schon gibt (andere: „kommt bald“)
+    static let inApp: Set<String> = ["calendar", "recipes", "gym", "budget"]
 }
 
 struct GroupMember: Identifiable, Hashable {
@@ -227,11 +240,19 @@ final class GroupStore {
     private var byID: [String: OursGroup] = [:]
     private var db: DatabaseReference { DB.root }
 
+    /// users/<uid>/spaces: welcher Bereich auf meinen Seiten angezeigt wird
+    var pointers: [String: String] = [:]
+    @ObservationIgnored private var ptrHandle: DatabaseHandle?
+
     func start(uid: String, name: String) {
         myName = name
         guard self.uid != uid else { return }
         stop()
         self.uid = uid
+        ptrHandle = db.child("users/\(uid)/spaces").observe(.value) { [weak self] snap in
+            let v = DB.dict(snap.value).compactMapValues { $0 as? String }
+            Task { @MainActor in self?.pointers = v }
+        }
         let ref = db.child("groupIndex/\(uid)")
         ref.keepSynced(true)
         indexHandle = ref.observe(.value, with: { [weak self] snap in
@@ -379,6 +400,40 @@ final class GroupStore {
 
     func updateKid(_ k: KidProfile, in g: OursGroup, name: String, color: String, birth: Int?) {
         db.child("groups/\(g.id)/kids/\(k.id)").merge(["name": String(name.prefix(30)), "color": color, "birth": birth ?? NSNull()])
+    }
+
+    // MARK: Was die Gruppe teilt
+
+    /// Teilen einschalten: entweder meinen bisherigen Bereich (z. B. meine Rezepte) oder einen neuen, leeren
+    func share(_ type: String, in g: OursGroup, useMine: Bool) async throws {
+        guard g.canManage(uid) else { throw GroupError.notAdult }
+        if g.space(type) != nil { return }
+        if useMine, let sid = pointers[type], !groups.contains(where: { $0.space(type)?.sid == sid }) {
+            var entry: [String: Any] = ["type": type]
+            if SpaceType.adultsOnly.contains(type) { entry["adults"] = true; if g.isFamily { entry["parents"] = true } }
+            db.child("spaces/\(sid)/meta").merge(["group": g.id, "name": g.name])
+            db.child("spaces/\(sid)/profiles/\(uid)").merge(["name": myName])
+            try await db.child("groups/\(g.id)/spaceIds/\(sid)").setValue(entry)
+        } else {
+            let sid = try await ensureSpace(type, in: g)
+            if pointers[type] == nil, type != "shopping" { db.child("users/\(uid)/spaces/\(type)").put(sid) }
+        }
+    }
+
+    /// Teilen ausschalten: die anderen sehen den Bereich nicht mehr, die Daten bleiben bei mir
+    func unshare(_ s: GroupSpace, in g: OursGroup) {
+        guard g.canManage(uid) else { return }
+        for m in g.members where m.id != uid { db.child("spaces/\(s.sid)/access/\(m.id)").drop() }
+        db.child("groups/\(g.id)/spaceIds/\(s.sid)").drop()
+        db.child("spaces/\(s.sid)/meta/group").drop()
+        db.child("spaces/\(s.sid)/access/\(uid)").put("owner")
+        if pointers[s.type] == nil, s.type != "shopping" { db.child("users/\(uid)/spaces/\(s.type)").put(s.sid) }
+    }
+
+    /// geteilten Bereich auf meiner Seite anzeigen (z. B. die gemeinsamen Rezepte statt meiner eigenen)
+    func usePointer(_ type: String, _ sid: String) {
+        db.child("users/\(uid)/spaces/\(type)").put(sid)
+        pointers[type] = sid
     }
 
     func setState(_ g: OursGroup, _ st: String?) { db.child("groups/\(g.id)/state").put(st) }
