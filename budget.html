@@ -2653,7 +2653,7 @@ function salaryInfo(){
   let start=iso(s0); const end=iso(new Date(s0.getFullYear(),s0.getMonth()+1,pd-1));
   // nach dem Umstellen des Starttags: erster Zeitraum schließt an den alten an (fin.meta.periodSince)
   const since=fin.meta&&fin.meta.periodSince, prev=iso(new Date(s0.getFullYear(),s0.getMonth()-1,pd));
-  if(since&&since<start&&since>=prev) start=since;
+  if(since&&since<start&&since>prev) start=since;   // nur im ersten Zeitraum nach dem Umstellen
   const auto=last?last.amount:nx?nx.amount:0, manual=fin.meta&&fin.meta.salaryAmt||0;
   return {start,end,amount:manual||auto,auto,manual:!!manual,fromSalary:!!last,daysLeft:Math.max(1,Math.round((fromIso(end)-t0)/864e5)+1)};
 }

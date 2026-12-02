@@ -384,7 +384,7 @@ final class BudgetStore {
         let end = Gym.iso(cal.date(byAdding: .day, value: -1, to: cal.date(byAdding: .month, value: 1, to: s0)!)!)
         // nach dem Umstellen des Starttags schließt der erste Zeitraum an den alten an
         let prev = Gym.iso(cal.date(byAdding: .month, value: -1, to: s0)!)
-        if let since = periodSince, since < start, since >= prev { start = since }
+        if let since = periodSince, since < start, since > prev { start = since }   // nur im ersten Zeitraum nach dem Umstellen
         let auto = last?.amount ?? nx?.amount ?? 0
         let daysLeft = max(1, Int((Gym.date(end).timeIntervalSince(t0) / 86400).rounded()) + 1)
         return SalaryInfo(start: start, end: end, amount: salaryManual > 0 ? salaryManual : auto, fromSalary: last != nil,
