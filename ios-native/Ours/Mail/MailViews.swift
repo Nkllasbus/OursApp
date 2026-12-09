@@ -1109,17 +1109,20 @@ struct MailPushSection: View {
                 if let st = store.pushStatus[a] { LabeledContent(a, value: st).font(.caption) }
             }
             if on {
-                TextField("Pub/Sub-Thema", text: $topic).font(.caption.monospaced()).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .onSubmit { store.setPushTopic(topic); Task { await store.renewPush(force: true) } }
-                if let u = store.pushURL {
-                    Button { UIPasteboard.general.string = u; copied = true } label: {
-                        Label(copied ? "Adresse kopiert" : "Push-Adresse für Pub/Sub kopieren", systemImage: copied ? "checkmark" : "doc.on.doc")
+                DisclosureGroup("Für Entwickler") {
+                    TextField("Pub/Sub-Thema", text: $topic).font(.caption.monospaced()).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .onSubmit { store.setPushTopic(topic); Task { await store.renewPush(force: true) } }
+                    if let u = store.pushURL {
+                        Button { UIPasteboard.general.string = u; copied = true } label: {
+                            Label(copied ? "Adresse kopiert" : "Push-Adresse für Pub/Sub kopieren", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        }
                     }
                 }
+                .font(.caption)
             }
         } header: { Text("Mitteilungen") } footer: {
             Text(on
-                 ? "Gmail meldet jede neue Mail an Google Pub/Sub, der Helfer schickt sofort eine Mitteilung mit Absender und Betreff an die Ours-Webapp auf deinem Home-Bildschirm. Dafür liegt dein Gmail-Zugang verschlüsselt beim Helfer in Cloudflare. Einmalig in der Google Cloud: Pub/Sub-Thema „ours-gmail“ anlegen, „gmail-api-push@system.gserviceaccount.com“ als Publisher eintragen und ein Push-Abo mit der kopierten Adresse anlegen."
+                 ? "Bei jeder neuen Mail bekommst du sofort eine Mitteilung mit Absender und Betreff – auch wenn Ours geschlossen ist. Dafür liegt dein Gmail-Zugang verschlüsselt beim Ours-Helfer; ausschalten löscht ihn dort."
                  : "Ohne das siehst du neue Mails erst, wenn du Ours öffnest.")
         }
         .task {
