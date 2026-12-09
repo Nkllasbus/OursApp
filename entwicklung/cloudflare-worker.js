@@ -25,6 +25,8 @@
 // - mode "meal-plan": Wochenplan fürs Essen nach Budget, Läden und Aufwand, mit gemeinsamen Zutaten und Einkaufsliste (Claude);
 //   danach sucht Claude die aktuellen Preise im Internet (Websuche) und korrigiert die Einkaufsliste (livePrices: false schaltet das ab)
 // - mode "recipe-look": Symbol je Arbeitsschritt (fry, boil, bake …) und ein Emoji fürs Gericht (Claude)
+// - mode "mail-reg": Gmail-Konto für Sofort-Mitteilungen anmelden/abmelden (Zugang verschlüsselt im KV), info: Adresse für Pub/Sub
+// - POST /gmail-push?k=…: Google Pub/Sub meldet neue Mails → Mitteilung mit Absender und Betreff
 // - mode "mail-sort": Mails den Mail-Gruppen der App zuordnen (Claude, nur Absender/Betreff/Vorschau, braucht Firebase-Login)
 // Jede fin-Anfrage braucht ein gültiges Firebase-Login (ID-Token), sonst wird sie abgelehnt.
 //   EB_APP_ID          (Typ "Text")    Application ID aus dem Enable-Banking-Control-Panel
@@ -92,6 +94,11 @@ export default {
       if (m) return calFeed(env, m[1], m[2]);
     }
     if (request.method !== "POST") return reply(405, { error: "Nur POST erlaubt." });
+    // Gmail meldet neue Mails über Google Pub/Sub: POST /gmail-push?k=<geheim>
+    if (new URL(request.url).pathname === "/gmail-push") {
+      try { await gmailPush(env, request); } catch {}
+      return new Response("ok");   // immer bestätigen, sonst schickt Google es endlos erneut
+    }
     // nur Anfragen von deiner eigenen Seite, damit niemand sonst dein Guthaben verbraucht
     if (!allowed.includes(origin)) return reply(403, { error: "Diese Seite darf den Helfer nicht benutzen." });
     let body;
@@ -125,6 +132,11 @@ export default {
     if (String(body.mode || "").startsWith("push-")) {
       try { return reply(200, await pushApi(env, body)); }
       catch (e) { return reply(e.status || 502, { error: e.message || "Mitteilungen haben nicht geklappt." }); }
+    }
+
+    if (body.mode === "mail-reg") {
+      try { return reply(200, await mailReg(env, body, new URL(request.url).origin)); }
+      catch (e) { return reply(e.status || 502, { error: e.message || "Mail-Mitteilungen konnten nicht eingerichtet werden." }); }
     }
 
     if (body.mode === "mail-sort") {
@@ -748,8 +760,9 @@ async function mealPlan(key, b) {
   const own = (Array.isArray(b.own) ? b.own : []).slice(0, 40).map(r => ({ id: String(r.id || "").slice(0, 40), t: String(r.title || "").slice(0, 100), i: (Array.isArray(r.ingredients) ? r.ingredients : []).map(x => String(x).slice(0, 80)).slice(0, 15) }));
   const maxMin = [15, 25, 40, 60, 120][lazy - 1];
   const sections = ["Obst & Gemüse", "Kühlregal", "Fleisch & Fisch", "Brot & Backwaren", "Vorrat", "Gewürze & Öl", "Tiefkühl", "Getränke", "Sonstiges"];
-  const meal = { type: "object", additionalProperties: false, required: ["slot", "title", "rid", "emoji", "minutes", "cost", "ingredients", "steps", "reuse"], properties: {
+  const meal = { type: "object", additionalProperties: false, required: ["slot", "title", "rid", "emoji", "minutes", "cost", "kcal", "protein", "carbs", "fat", "ingredients", "steps", "reuse"], properties: {
     slot: { type: "string", enum: slots }, title: { type: "string" }, rid: { type: "string" }, emoji: { type: "string" }, minutes: { type: "integer" }, cost: { type: "number" },
+    kcal: { type: "integer" }, protein: { type: "number" }, carbs: { type: "number" }, fat: { type: "number" },
     ingredients: { type: "array", items: { type: "string" } }, steps: { type: "array", items: { type: "string" } }, reuse: { type: "string" } } };
   const schema = { type: "object", additionalProperties: false, required: ["days", "shopping", "total", "shared", "tip"], properties: {
     days: { type: "array", items: { type: "object", additionalProperties: false, required: ["meals"], properties: { meals: { type: "array", items: meal } } } },
@@ -767,6 +780,7 @@ Regeln:
 - ${own.length ? "Eigene Rezepte (id: Titel – Zutaten). Nutze passende davon (etwa ein Drittel bis die Hälfte), dann rid = genau diese id und ingredients/steps leer lassen:\n" + own.map(r => `${r.id}: ${r.t} – ${r.i.join(", ")}`).join("\n") : "Keine eigenen Rezepte: rid immer leer."}
 - Neue Gerichte: rid = "", ingredients mit Mengen, steps kurz (höchstens 6 Schritte).
 - emoji: ein passendes Essens-Emoji. cost: Kosten des Gerichts in Euro für alle Personen.
+- kcal, protein, carbs, fat: geschätzte Nährwerte PRO PORTION (eine Person), auch bei eigenen Rezepten. Achte auf ausgewogene Tage.
 - shopping: zusammengefasste Einkaufsliste mit üblichen Packungsgrößen, Preis je Position, Laden aus der Liste, uses = in wie vielen Gerichten verwendet. total = Summe der Einkaufsliste.
 - shared: 3–8 kurze Einträge wie "Sahne in 2 Gerichten". tip: ein kurzer Satz zur Vorbereitung (z. B. Meal-Prep am Sonntag).`;
   const out = await callClaude(key, system, `Tage: ${days.join(", ")}`, schema, 16000);
@@ -832,8 +846,9 @@ async function mealSwap(key, b) {
   const own = (Array.isArray(b.own) ? b.own : []).slice(0, 40).map(r => `${str(r.id, 40)}: ${str(r.title, 100)}`);
   const sections = ["Obst & Gemüse", "Kühlregal", "Fleisch & Fisch", "Brot & Backwaren", "Vorrat", "Gewürze & Öl", "Tiefkühl", "Getränke", "Sonstiges"];
   const schema = { type: "object", additionalProperties: false, required: ["meal", "add", "remove", "note"], properties: {
-    meal: { type: "object", additionalProperties: false, required: ["title", "rid", "emoji", "minutes", "cost", "ingredients", "steps", "reuse"], properties: {
+    meal: { type: "object", additionalProperties: false, required: ["title", "rid", "emoji", "minutes", "cost", "kcal", "protein", "carbs", "fat", "ingredients", "steps", "reuse"], properties: {
       title: { type: "string" }, rid: { type: "string" }, emoji: { type: "string" }, minutes: { type: "integer" }, cost: { type: "number" },
+      kcal: { type: "integer" }, protein: { type: "number" }, carbs: { type: "number" }, fat: { type: "number" },
       ingredients: { type: "array", items: { type: "string" } }, steps: { type: "array", items: { type: "string" } }, reuse: { type: "string" } } },
     add: { type: "array", items: { type: "object", additionalProperties: false, required: ["item", "amount", "section", "price", "store"], properties: {
       item: { type: "string" }, amount: { type: "string" }, section: { type: "string", enum: sections }, price: { type: "number" }, store: { type: "string" } } } },
@@ -845,11 +860,79 @@ async function mealSwap(key, b) {
 - ${budget > 0 ? `Zusätzliche Einkäufe zusammen höchstens etwa ${budget.toFixed(2)} €.` : ""} Läden: ${arr(b.stores, 8, 40).join(", ") || "normaler Supermarkt"}.
 - ${b.diet && b.diet !== "alles" ? "Ernährung: " + str(b.diet, 30) + "." : ""} ${b.avoid ? "Vermeide: " + str(b.avoid, 200) + "." : ""}
 - ${own.length ? "Eigene Rezepte (id: Titel) – wenn eins gut passt und noch nicht in der Woche ist, nimm es mit rid = id und lass ingredients/steps leer:\n" + own.join("\n") : "rid immer leer."}
+- kcal, protein, carbs, fat: geschätzte Nährwerte pro Portion.
 - add: nur Zutaten, die zusätzlich gekauft werden müssen (nicht schon auf der Liste). remove: exakte Namen (wie auf der Liste) von Positionen, die NUR das alte Gericht gebraucht hat. note: ein kurzer Satz wie "Nutzt die Paprika und Sahne, die schon da sind".`;
   const content = `Alte Zutaten: ${arr(b.oldIngredients, 30, 80).join(", ")}
 Andere Gerichte der Woche: ${arr(b.others, 30, 160).join(" | ")}
 Einkaufsliste: ${arr(b.shopping, 80, 80).join(", ")}`;
   return await callClaude(key, system, content, schema, 4000);
+}
+
+/* ---------- Neue Mails sofort melden (Gmail → Google Pub/Sub → Helfer → Web Push) ---------- */
+// Der Gmail-Zugang (Refresh-Token) liegt verschlüsselt im KV-Speicher (Schlüssel aus FIN_SECRET abgeleitet).
+async function gmCrypto(env) {
+  if (!env.FIN_SECRET || env.FIN_SECRET.length < 16) throw fail(500, "FIN_SECRET fehlt in Cloudflare.");
+  const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(env.FIN_SECRET + "|gmail"));
+  return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+}
+async function gmEnc(env, text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await gmCrypto(env), new TextEncoder().encode(text)));
+  return b64u(iv) + "." + b64u(ct);
+}
+async function gmDec(env, s) {
+  const [a, b] = String(s).split("."), d = x => Uint8Array.from(atob(x.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((x.length + 3) % 4)), c => c.charCodeAt(0));
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: d(a) }, await gmCrypto(env), d(b)));
+}
+async function gmPushKey(env) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.FIN_SECRET || ""), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64u(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("gmail-push"))).slice(0, 32);
+}
+async function mailReg(env, b, origin) {
+  const uid = await verifyFirebase(b.token), kv = needKV(env);
+  const acct = String(b.acct || "").toLowerCase().slice(0, 120);
+  const url = origin + "/gmail-push?k=" + await gmPushKey(env);
+  if (b.info) return { url };
+  if (!/^[^@\s]+@[^@\s]+$/.test(acct)) throw fail(400, "Konto fehlt.");
+  if (b.off) { const old = await kv.get("gm:" + acct, "json"); if (old && old.uid === uid) await kv.delete("gm:" + acct); return { ok: true, url }; }
+  if (!b.refresh || !b.clientId) throw fail(400, "Zugang fehlt.");
+  const old = await kv.get("gm:" + acct, "json");
+  await kv.put("gm:" + acct, JSON.stringify({ uid, r: await gmEnc(env, String(b.refresh).slice(0, 600)), cid: String(b.clientId).slice(0, 200),
+    h: String(b.historyId || (old && old.h) || ""), at: Date.now() }));
+  return { ok: true, url };
+}
+async function gmailPush(env, request) {
+  if (!env.PUSH) return;
+  if (new URL(request.url).searchParams.get("k") !== await gmPushKey(env)) return;
+  const body = await request.json().catch(() => null), data = body && body.message && body.message.data;
+  if (!data) return;
+  const msg = JSON.parse(atob(data)), acct = String(msg.emailAddress || "").toLowerCase();
+  const rec = await env.PUSH.get("gm:" + acct, "json"); if (!rec) return;
+  const user = await env.PUSH.get("u:" + rec.uid, "json");
+  const tokRes = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: rec.cid, refresh_token: await gmDec(env, rec.r), grant_type: "refresh_token" }) });
+  const tok = await tokRes.json();
+  if (!tok.access_token) { if (tok.error === "invalid_grant") await env.PUSH.delete("gm:" + acct); return; }
+  const api = "https://gmail.googleapis.com/gmail/v1/users/me", H = { Authorization: "Bearer " + tok.access_token };
+  const start = rec.h || String(msg.historyId);
+  const hist = await (await fetch(`${api}/history?startHistoryId=${encodeURIComponent(start)}&historyTypes=messageAdded&maxResults=50`, { headers: H })).json();
+  const ids = [];
+  for (const h of hist.history || []) for (const a of h.messagesAdded || []) {
+    const l = a.message.labelIds || [];
+    if (l.includes("SENT") || l.includes("DRAFT") || l.includes("SPAM") || l.includes("TRASH")) continue;
+    if (!ids.includes(a.message.id)) ids.push(a.message.id);
+  }
+  rec.h = String(hist.historyId || msg.historyId || start);
+  await env.PUSH.put("gm:" + acct, JSON.stringify(rec));
+  if (!ids.length || !user || !user.subs || !user.subs.length || (user.cats && user.cats.mail === false)) return;
+  const head = (m, n) => ((m.payload && m.payload.headers) || []).find(x => x.name.toLowerCase() === n)?.value || "";
+  for (const id of ids.slice(0, 6)) {
+    const m = await (await fetch(`${api}/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`, { headers: H })).json();
+    const from = head(m, "from").replace(/<[^>]*>/, "").replace(/"/g, "").trim() || "Neue Mail";
+    await sendTo(env, user, { t: "✉️ " + from.slice(0, 60), b: (head(m, "subject") || "(ohne Betreff)").slice(0, 120), u: "home.html", id: "gm_" + id });
+  }
+  if (ids.length > 6) await sendTo(env, user, { t: `✉️ ${ids.length - 6} weitere Mails`, b: acct, u: "home.html" });
+  await env.PUSH.put("u:" + rec.uid, JSON.stringify(user));
 }
 
 /* ---------- Mails in Gruppen sortieren (Claude) ---------- */

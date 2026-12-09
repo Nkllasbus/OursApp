@@ -126,6 +126,14 @@
         ".read": "auth != null",
         ".write": "auth != null && ((!data.exists() && (root.child('groups').child(newData.child('gid').val()).child('members').child(auth.uid).child('role').val() === 'parent' || (root.child('groups').child(newData.child('gid').val()).child('members').child(auth.uid).child('role').val() === 'adult' && root.child('groups').child(newData.child('gid').val()).child('kind').val() !== 'family'))) || (data.exists() && !newData.exists() && (root.child('groups').child(data.child('gid').val()).child('members').child(auth.uid).child('role').val() === 'parent' || (root.child('groups').child(data.child('gid').val()).child('members').child(auth.uid).child('role').val() === 'adult' && root.child('groups').child(data.child('gid').val()).child('kind').val() !== 'family'))))"
       }
+    },
+    "budgetShares": {
+      "$gid": {
+        ".read": "auth != null && root.child('groups').child($gid).child('members').child(auth.uid).exists() && (root.child('groups').child($gid).child('kind').val() !== 'family' || root.child('groups').child($gid).child('members').child(auth.uid).child('role').val() !== 'child')",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && root.child('groups').child($gid).child('members').child(auth.uid).exists()"
+        }
+      }
     }
   }
 }

@@ -420,6 +420,7 @@ final class MailStore {
         await load(.inbox)
         if auto { await autoSort() }
         if useFilters && !filtersSynced { filtersSynced = true; await syncFilters() }
+        await renewPush()
         await cleanAblage()
         await refreshCounts()
     }
@@ -634,6 +635,53 @@ final class MailStore {
         for (gid, mails) in plan { if let g = group(gid) { await move(mails, to: g, learn: false); n += mails.count } }
         lastSort = Date()
         if n > 0 { info = "\(n) \(n == 1 ? "Mail" : "Mails") automatisch sortiert" }
+    }
+
+    // MARK: Sofort-Mitteilungen (Gmail → Pub/Sub → Helfer → Mitteilung)
+
+    var pushOn: Bool { UserDefaults.standard.bool(forKey: "mail.push.\(uid)") }
+    var pushTopic: String { UserDefaults.standard.string(forKey: "mail.topic") ?? "projects/ours-514717/topics/ours-gmail" }
+    var pushURL: String?
+    var pushStatus: [String: String] = [:]     // Konto → Text
+
+    func setPushTopic(_ t: String) { UserDefaults.standard.set(t.trimmingCharacters(in: .whitespaces), forKey: "mail.topic") }
+
+    func loadPushURL() async {
+        guard let t = try? await Auth.auth().currentUser?.getIDToken() else { return }
+        pushURL = (try? await Helper.post(["mode": "mail-reg", "token": t, "info": true]))?["url"] as? String
+    }
+
+    func setPush(_ on: Bool) async {
+        UserDefaults.standard.set(on, forKey: "mail.push.\(uid)")
+        if on { await renewPush(force: true) } else {
+            guard let t = try? await Auth.auth().currentUser?.getIDToken() else { return }
+            for a in accounts {
+                _ = try? await Helper.post(["mode": "mail-reg", "token": t, "acct": a, "off": true])
+                pushStatus[a] = "aus"
+            }
+        }
+    }
+
+    /// Beobachtung bei Gmail anmelden bzw. erneuern (läuft 7 Tage) und den Helfer informieren
+    func renewPush(force: Bool = false) async {
+        guard pushOn, let t = try? await Auth.auth().currentUser?.getIDToken(), let cid = Gmail.clientID else { return }
+        for a in accounts {
+            let key = "mail.watchExp.\(a)"
+            let exp = UserDefaults.standard.double(forKey: key)
+            if !force && exp - DB.nowMs > 2 * 864e5 { continue }
+            do {
+                let (hid, until) = try await Gmail.shared.watch(a, topic: pushTopic)
+                guard let r = Gmail.refreshToken(a) else { continue }
+                let d = try await Helper.post(["mode": "mail-reg", "token": t, "acct": a, "refresh": r, "clientId": cid, "historyId": hid])
+                if let u = d["url"] as? String { pushURL = u }
+                UserDefaults.standard.set(until, forKey: key)
+                pushStatus[a] = "an · bis \(Date(timeIntervalSince1970: until / 1000).formatted(.dateTime.day().month()))"
+            } catch {
+                let e = error.localizedDescription
+                pushStatus[a] = e.contains("Unbekannte") ? "Helfer in Cloudflare noch nicht aktualisiert"
+                    : (e.lowercased().contains("topic") || e.contains("not found") || e.contains("verweigert")) ? "Pub/Sub noch nicht eingerichtet (siehe unten)" : e
+            }
+        }
     }
 
     var lastSort: Date?

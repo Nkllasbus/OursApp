@@ -869,6 +869,7 @@ struct MailSettingsSheet: View {
                 } header: { Text("Auch wenn die App zu ist") } footer: {
                     Text("Für jeden Absender, den du dir merken lässt, legt Ours in Gmail einen Filter an. Dann sortiert Google neue Mails dieses Absenders sofort in die Gruppe – auch wenn Ours geschlossen ist. Stichwörter und Claude wirken nur, wenn du Ours öffnest (bei offener Mailseite alle 90 Sekunden).")
                 }
+                MailPushSection(store: store)
                 Section {
                     Stepper("Nach \(store.ablageDays) Tagen löschen", value: Binding(get: { store.ablageDays }, set: { store.setDays($0) }), in: 1...365,
                             step: store.ablageDays < 14 ? 1 : 7)
@@ -1086,6 +1087,46 @@ struct SenderBatchRow: View {
         .swipeActions {
             Button(role: .destructive) { didSort(); Task { await store.trash(batch.mails) } } label: { Label("Alle löschen", systemImage: "trash") }
             if box == .inbox { Button { didSort(); Task { await store.archive(batch.mails) } } label: { Label("Archivieren", systemImage: "archivebox") }.tint(.indigo) }
+        }
+    }
+}
+
+
+/// Neue Mails sofort als Mitteilung – über Google Pub/Sub und den Helfer
+struct MailPushSection: View {
+    let store: MailStore
+    @State private var on = false
+    @State private var busy = false
+    @State private var copied = false
+    @State private var topic = ""
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { on }, set: { v in on = v; busy = true; Task { await store.setPush(v); busy = false } })) {
+                HStack { Label("Neue Mails sofort melden", systemImage: "bell.badge.fill"); if busy { Spacer(); ProgressView() } }
+            }
+            ForEach(store.accounts, id: \.self) { a in
+                if let st = store.pushStatus[a] { LabeledContent(a, value: st).font(.caption) }
+            }
+            if on {
+                TextField("Pub/Sub-Thema", text: $topic).font(.caption.monospaced()).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .onSubmit { store.setPushTopic(topic); Task { await store.renewPush(force: true) } }
+                if let u = store.pushURL {
+                    Button { UIPasteboard.general.string = u; copied = true } label: {
+                        Label(copied ? "Adresse kopiert" : "Push-Adresse für Pub/Sub kopieren", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    }
+                }
+            }
+        } header: { Text("Mitteilungen") } footer: {
+            Text(on
+                 ? "Gmail meldet jede neue Mail an Google Pub/Sub, der Helfer schickt sofort eine Mitteilung mit Absender und Betreff an die Ours-Webapp auf deinem Home-Bildschirm. Dafür liegt dein Gmail-Zugang verschlüsselt beim Helfer in Cloudflare. Einmalig in der Google Cloud: Pub/Sub-Thema „ours-gmail“ anlegen, „gmail-api-push@system.gserviceaccount.com“ als Publisher eintragen und ein Push-Abo mit der kopierten Adresse anlegen."
+                 : "Ohne das siehst du neue Mails erst, wenn du Ours öffnest.")
+        }
+        .task {
+            on = store.pushOn
+            topic = store.pushTopic
+            await store.loadPushURL()
+            if on { await store.renewPush(force: false) }
         }
     }
 }

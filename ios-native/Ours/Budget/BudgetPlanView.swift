@@ -92,7 +92,7 @@ struct BudgetPlanView: View {
             }
             YearReview(store: store, back: $back)
         }
-        .onAppear { store.snapshotBudgets() }
+        .onAppear { store.snapshotBudgets(); BudgetShare.publish(store, uid: store.uid, name: Session.displayName) }
         .onChange(of: store.budgets) { store.snapshotBudgets() }
         .sensoryFeedback(.selection, trigger: back)
         .sheet(item: Binding(get: { openCat.map { CatRef(id: $0) } }, set: { openCat = $0?.id })) { ref in

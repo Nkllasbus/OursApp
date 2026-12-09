@@ -98,6 +98,16 @@ actor Gmail {
         return mail
     }
 
+    /// Zugang für den Helfer (Sofort-Mitteilungen); bleibt sonst nur im Schlüsselbund
+    nonisolated static func refreshToken(_ acct: String) -> String? { Keychain.get("gmail.refresh." + acct) }
+    nonisolated static var clientID: String? { Keychain.get("gmail.client") }
+
+    /// Gmail soll neue Mails an Google Pub/Sub melden (gilt 7 Tage, dann erneuern)
+    func watch(_ a: String, topic: String) async throws -> (String, Double) {
+        let d = try await post(a, "/watch", ["topicName": topic, "labelFilterBehavior": "exclude", "labelIds": ["SPAM", "TRASH", "SENT", "DRAFT"]])
+        return (String(describing: d["historyId"] ?? ""), DB.num(d["expiration"]))
+    }
+
     func signOut(_ acct: String) {
         if let r = Keychain.get("gmail.refresh." + acct) {
             var req = URLRequest(url: URL(string: "https://oauth2.googleapis.com/revoke?token=\(r)")!); req.httpMethod = "POST"

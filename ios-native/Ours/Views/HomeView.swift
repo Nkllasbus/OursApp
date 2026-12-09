@@ -3,6 +3,8 @@ import SwiftUI
 struct HomeView: View {
     @Environment(Session.self) private var session
     @Binding var path: NavigationPath
+    /// Farbe der Knöpfe oben (Zurück usw.): passt immer zur geöffneten Seite
+    @State private var tint: Color = .accentColor
 
     private var greeting: String {
         let h = Calendar.current.component(.hour, from: Date())
@@ -31,8 +33,13 @@ struct HomeView: View {
             .background(Color(.systemGroupedBackground))
             .refreshable { try? await Task.sleep(nanoseconds: 500_000_000) }
             .navigationTitle("Ours")
-            .navigationDestination(for: OursPage.self) { page in PageDestination(page: page) }
+            .onAppear { withAnimation(.easeInOut(duration: 0.2)) { tint = .accentColor } }
+            .navigationDestination(for: OursPage.self) { page in
+                PageDestination(page: page)
+                    .onAppear { withAnimation(.easeInOut(duration: 0.2)) { tint = page.color } }
+            }
         }
+        .tint(tint)
     }
 }
 

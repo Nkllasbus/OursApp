@@ -9,7 +9,9 @@ import FirebaseDatabase
 @Observable
 final class Session {
     var user: FirebaseAuth.User?
-    var name: String = ""
+    var name: String = "" { didSet { if !name.isEmpty { UserDefaults.standard.set(name, forKey: "me.name") } } }
+    /// zuletzt bekannter Name (für Stellen ohne Zugriff auf die Sitzung)
+    static var displayName: String { UserDefaults.standard.string(forKey: "me.name") ?? "Ich" }
     var checked = false
     private var handle: AuthStateDidChangeListenerHandle?
     private var started = false

@@ -695,6 +695,7 @@ final class BudgetStore {
         else if manual { message = (nNew > 0 ? "\(nNew) neue Umsätze geladen." : "Keine neuen Umsätze.") + info }
         await categorizeNew()
         checkBudgetAlerts()
+        BudgetShare.publish(self, uid: uid, name: Session.displayName)
     }
 
     /// Mitteilung bei 80 % und 100 % eines Budgets – einmal je Kategorie und Zeitraum (direkt auf dem iPhone)

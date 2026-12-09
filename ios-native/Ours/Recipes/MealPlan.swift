@@ -2,6 +2,7 @@ import SwiftUI
 import MapKit
 import CoreLocation
 import FirebaseDatabase
+import FirebaseAuth
 
 // MARK: - Daten: spaces/<rezepte>/weeks/<Montag>
 
@@ -18,17 +19,20 @@ struct PlanMeal: Identifiable, Hashable {
     var steps: [String]
     var reuse: String
     var byAI: Bool
+    var kcal: Double = 0, p: Double = 0, c: Double = 0, f: Double = 0   // pro Portion
 
     static func parse(day: String, slot: String, _ raw: Any?) -> PlanMeal? {
         let v = DB.dict(raw)
         guard let t = v["title"] as? String, !t.isEmpty else { return nil }
         let rid = (v["rid"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         return PlanMeal(day: day, slot: slot, title: t, rid: rid, emoji: v["emoji"] as? String, minutes: Int(DB.num(v["min"])), cost: DB.num(v["cost"]),
-                        ingredients: Gym.stringList(v["ing"]), steps: Gym.stringList(v["steps"]), reuse: v["reuse"] as? String ?? "", byAI: (v["by"] as? String) == "ai")
+                        ingredients: Gym.stringList(v["ing"]), steps: Gym.stringList(v["steps"]), reuse: v["reuse"] as? String ?? "", byAI: (v["by"] as? String) == "ai",
+                        kcal: DB.num(v["kcal"]), p: DB.num(v["p"]), c: DB.num(v["c"]), f: DB.num(v["f"]))
     }
     var dict: [String: Any] {
         var d: [String: Any] = ["title": title, "min": minutes, "cost": cost, "ing": ingredients, "steps": steps, "reuse": reuse, "by": byAI ? "ai" : "me"]
         if let rid { d["rid"] = rid }; if let emoji { d["emoji"] = emoji }
+        if kcal > 0 { d["kcal"] = kcal; d["p"] = p; d["c"] = c; d["f"] = f }
         return d
     }
 }
@@ -106,6 +110,25 @@ final class MealPlanStore {
     }
 
     func meal(_ day: String, _ slot: String) -> PlanMeal? { meals[day]?[slot] }
+
+    /// Nährwerte pro Portion: eigenes Rezept (berechnet) vor Schätzung aus dem Plan
+    func nutrition(_ m: PlanMeal) -> (kcal: Double, p: Double, c: Double, f: Double)? {
+        if let r = m.rid.flatMap({ recipes.recipes[$0] }), let n = r.nut, n["kcal"] > 0 { return (n["kcal"], n["p"], n["c"], n["f"]) }
+        return m.kcal > 0 ? (m.kcal, m.p, m.c, m.f) : nil
+    }
+    func dayKcal(_ day: String) -> Double { (meals[day] ?? [:]).values.compactMap { nutrition($0)?.kcal }.reduce(0, +) }
+
+    /// Gericht ins Essen-Tagebuch eintragen (users/<uid>/meals/<tag>/<mahlzeit>/<id>)
+    func logToDiary(_ m: PlanMeal) {
+        guard let uid = Auth.auth().currentUser?.uid else { return }
+        let n = nutrition(m)
+        var d: [String: Any] = ["title": m.title, "por": 1, "at": DB.nowMs,
+                                "kcal": (n?.kcal ?? 0).rounded(), "p": n?.p ?? 0, "c": n?.c ?? 0, "f": n?.f ?? 0, "zu": 0, "bs": 0, "sa": 0, "fs": 0]
+        if let rid = m.rid { d["rid"] = rid }
+        if n == nil || m.rid == nil { d["part"] = n == nil }
+        DB.root.child("users/\(uid)/meals/\(m.day)/\(m.slot)/\(RecipeStore.newID())").put(d)
+        info = "Ins Essen-Tagebuch eingetragen"
+    }
     var plannedCost: Double { meals.values.flatMap(\.values).reduce(0) { $0 + $1.cost } }
 
     // MARK: von Hand
@@ -169,7 +192,8 @@ final class MealPlanStore {
             let rid = (x["rid"] as? String).flatMap { recipes.recipes[$0] != nil ? $0 : nil }
             let new = PlanMeal(day: m.day, slot: m.slot, title: t, rid: rid, emoji: (x["emoji"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                                minutes: Int(DB.num(x["minutes"])), cost: DB.num(x["cost"]), ingredients: Gym.stringList(x["ingredients"]),
-                               steps: Gym.stringList(x["steps"]), reuse: x["reuse"] as? String ?? "", byAI: true)
+                               steps: Gym.stringList(x["steps"]), reuse: x["reuse"] as? String ?? "", byAI: true,
+                               kcal: DB.num(x["kcal"]), p: DB.num(x["protein"]), c: DB.num(x["carbs"]), f: DB.num(x["fat"]))
             set(new)
             // Einkaufsliste: nicht mehr Gebrauchtes raus, Neues dazu
             let remove = Set(Gym.stringList(d["remove"]).map { $0.lowercased() })
@@ -219,7 +243,8 @@ final class MealPlanStore {
                     guard let slot = x["slot"] as? String, o.slots.contains(slot), let t = x["title"] as? String else { continue }
                     let rid = (x["rid"] as? String).flatMap { id in recipes.recipes[id] != nil ? id : nil }
                     var e: [String: Any] = ["title": t, "min": Int(DB.num(x["minutes"])), "cost": DB.num(x["cost"]), "ing": Gym.stringList(x["ingredients"]),
-                                            "steps": Gym.stringList(x["steps"]), "reuse": x["reuse"] as? String ?? "", "by": "ai"]
+                                            "steps": Gym.stringList(x["steps"]), "reuse": x["reuse"] as? String ?? "", "by": "ai",
+                                            "kcal": DB.num(x["kcal"]), "p": DB.num(x["protein"]), "c": DB.num(x["carbs"]), "f": DB.num(x["fat"])]
                     if let rid { e["rid"] = rid }
                     if let em = x["emoji"] as? String, !em.isEmpty { e["emoji"] = em }
                     slots[slot] = e
@@ -436,11 +461,12 @@ struct DayPlanCard: View {
                 Text(Gym.date(day).formatted(.dateTime.weekday(.wide))).font(.headline).foregroundStyle(isToday ? OursPage.recipes.color : .primary)
                 Text(Gym.date(day).formatted(.dateTime.day().month())).font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
+                if plan.dayKcal(day) > 0 { Text("≈ \(Int(plan.dayKcal(day))) kcal").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
             }
             ForEach(slots, id: \.self) { s in
                 if let m = plan.meal(day, s) {
                     HStack(spacing: 6) {
-                        Button { open(m) } label: { MealRow(meal: m, recipes: plan.recipes) }.buttonStyle(.plain)
+                        Button { open(m) } label: { MealRow(meal: m, recipes: plan.recipes, kcal: plan.nutrition(m)?.kcal) }.buttonStyle(.plain)
                         DiceButton(busy: plan.rerolling.contains(m.id)) { Task { await plan.reroll(m) } }
                     }
                         .contextMenu {
@@ -469,6 +495,7 @@ struct DayPlanCard: View {
 struct MealRow: View {
     let meal: PlanMeal
     let recipes: RecipeStore
+    var kcal: Double? = nil
     var body: some View {
         let r = meal.rid.flatMap { recipes.recipes[$0] }
         HStack(spacing: 10) {
@@ -484,6 +511,7 @@ struct MealRow: View {
                 HStack(spacing: 8) {
                     if meal.minutes > 0 { Label("\(meal.minutes) Min.", systemImage: "clock").font(.caption2).foregroundStyle(.secondary) }
                     if meal.cost > 0 { Text(Money.euro(meal.cost)).font(.caption2).foregroundStyle(.secondary) }
+                    if let k = kcal { Label("\(Int(k)) kcal", systemImage: "flame").font(.caption2).foregroundStyle(.secondary) }
                     if r != nil { Label("Dein Rezept", systemImage: "book.closed").font(.caption2).foregroundStyle(OursPage.recipes.color) }
                 }
             }
@@ -581,6 +609,14 @@ struct PlanMealDetail: View {
                 }
                 .padding(.vertical, 4)
             }
+            if let n = plan.nutrition(meal) {
+                Section {
+                    HStack {
+                        nut("\(Int(n.kcal))", "kcal"); nut("\(Int(n.p.rounded())) g", "Eiweiß"); nut("\(Int(n.c.rounded())) g", "Kohlenh."); nut("\(Int(n.f.rounded())) g", "Fett")
+                    }
+                } header: { Text("Nährwerte pro Portion") } footer: { Text(meal.rid != nil && r?.nut != nil ? "Aus deinem Rezept berechnet." : "Geschätzt – Richtwerte.") }
+            }
+            Section { Button { plan.logToDiary(meal) } label: { Label("Gegessen – ins Essen-Tagebuch", systemImage: "fork.knife.circle") } }
             if let r {
                 Section { Button { openRecipe = r.id } label: { Label("Rezept öffnen", systemImage: "book.closed") } }
             } else {
@@ -612,6 +648,10 @@ struct PlanMealDetail: View {
 }
 
 struct RidRef: Identifiable { let id: String }
+
+private func nut(_ v: String, _ l: String) -> some View {
+    VStack(spacing: 2) { Text(v).font(.headline.monospacedDigit()); Text(l).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity)
+}
 
 // MARK: - Einkaufsliste
 

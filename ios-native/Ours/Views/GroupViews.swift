@@ -184,6 +184,7 @@ struct GroupDetailView: View {
                 }
 
                 GroupSharingSection(group: g)
+                SharedBudgetsSection(group: g)
 
                 Section {
                     if adult {
