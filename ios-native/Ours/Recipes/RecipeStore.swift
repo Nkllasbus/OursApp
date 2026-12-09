@@ -36,6 +36,9 @@ struct Recipe: Identifiable, Hashable {
     var stars: Int?
     var have: Set<String>
     var createdAt: Double
+    var lookEmoji: String? = nil     // Emoji fürs Gericht (von Claude)
+    var lookSteps: [String] = []     // Symbol je Schritt (von Claude)
+    var lookHash: String? = nil      // zu welchem Stand von Titel/Schritten die Symbole passen
     var nut: Nutrients? = nil        // pro Portion
     var nutMissing = 0               // Zutaten ohne Nährwerte
 
@@ -48,7 +51,8 @@ struct Recipe: Identifiable, Hashable {
         return Recipe(id: id, title: (v["title"] as? String) ?? "Ohne Namen", cover: v["cover"] as? String, category: v["category"] as? String,
                       servings: s > 0 ? s : 2, ingredients: Gym.stringList(v["ingredients"]), steps: Gym.stringList(v["steps"]),
                       source: v["source"] as? String, stars: st > 0 ? st : nil, have: Set(DB.dict(v["have"]).keys), createdAt: DB.num(v["createdAt"]),
-                      nut: n?.0, nutMissing: n?.2 ?? 0)
+                      lookEmoji: DB.dict(v["look"])["emoji"] as? String, lookSteps: Gym.stringList(DB.dict(v["look"])["steps"]),
+                      lookHash: DB.dict(v["look"])["h"] as? String, nut: n?.0, nutMissing: n?.2 ?? 0)
     }
 }
 
@@ -169,6 +173,34 @@ final class RecipeStore {
         }
         recipes[r.id] = r
         estimate(r.id)
+        ensureLook(r)
+    }
+
+    // MARK: Symbole für Schritte und Emoji fürs Gericht (Claude über den Helfer, sonst nach Stichwörtern)
+
+    static func lookHash(_ r: Recipe) -> String { ingKey(r.title + "|" + r.steps.joined(separator: "|")) }
+
+    func icon(_ r: Recipe, step i: Int) -> StepIcon {
+        if r.lookHash == Self.lookHash(r), i < r.lookSteps.count, let ic = StepIcon(rawValue: r.lookSteps[i]) { return ic }
+        return StepIcon.guess(r.steps[i])
+    }
+
+    @ObservationIgnored private var lookRunning = Set<String>()
+
+    /// Claude die Schritte ansehen lassen (einmal pro Stand des Rezepts)
+    func ensureLook(_ r: Recipe) {
+        guard let sid, !r.steps.isEmpty, r.lookHash != Self.lookHash(r), !lookRunning.contains(r.id) else { return }
+        lookRunning.insert(r.id)
+        let h = Self.lookHash(r)
+        Task {
+            defer { lookRunning.remove(r.id) }
+            guard let d = try? await Helper.post(["mode": "recipe-look", "title": r.title, "steps": r.steps], timeout: 40) else { return }
+            let keys = ((d["steps"] as? [Any]) ?? []).map { ($0 as? String).flatMap { StepIcon(rawValue: $0)?.rawValue } ?? StepIcon.prep.rawValue }
+            var look: [String: Any] = ["steps": keys, "h": h]
+            if let e = d["emoji"] as? String, !e.isEmpty, e.count <= 2 { look["emoji"] = e }
+            db.child("spaces/\(sid)/recipes/\(r.id)/look").put(look)
+            recipes[r.id]?.lookSteps = keys; recipes[r.id]?.lookHash = h; recipes[r.id]?.lookEmoji = look["emoji"] as? String
+        }
     }
 
     /// fehlende Nährwerte der Zutaten im Hintergrund schätzen lassen

@@ -21,6 +21,7 @@
 // - mode "fin-sync": Kontostände und Umsätze abrufen (nur lesen)
 // - mode "fin-end": Verbindung zur Bank wieder trennen
 // - mode "fin-cat": Umsätze automatisch Kategorien zuordnen (Claude)
+// - mode "recipe-look": Symbol je Arbeitsschritt (fry, boil, bake …) und ein Emoji fürs Gericht (Claude)
 // - mode "mail-sort": Mails den Mail-Gruppen der App zuordnen (Claude, nur Absender/Betreff/Vorschau, braucht Firebase-Login)
 // Jede fin-Anfrage braucht ein gültiges Firebase-Login (ID-Token), sonst wird sie abgelehnt.
 //   EB_APP_ID          (Typ "Text")    Application ID aus dem Enable-Banking-Control-Panel
@@ -132,6 +133,23 @@ export default {
     }
 
     if (!env.ANTHROPIC_API_KEY) return reply(500, { error: "Der API-Schlüssel fehlt in Cloudflare." });
+
+    if (body.mode === "recipe-look") {
+      const title = String(body.title || "").slice(0, 120), steps = (Array.isArray(body.steps) ? body.steps : []).map(x => String(x).slice(0, 400)).slice(0, 40);
+      if (!steps.length) return reply(400, { error: "Keine Schritte übergeben." });
+      const keys = ["fry", "boil", "bake", "grill", "cut", "peel", "wash", "mix", "knead", "season", "blend", "rest", "cool", "serve", "pour", "add", "marinate", "grate", "form", "microwave", "prep"];
+      const schema = { type: "object", additionalProperties: false, required: ["emoji", "steps"], properties: {
+        emoji: { type: "string" }, steps: { type: "array", items: { type: "string", enum: keys } } } };
+      const system = `Du ordnest den Arbeitsschritten eines Rezepts je ein Symbol zu und wählst ein Emoji fürs Gericht.
+Symbole: fry=anbraten/braten/anschwitzen, boil=kochen/köcheln/garen im Topf, bake=Backofen, grill=grillen, cut=schneiden/hacken/würfeln, peel=schälen, wash=waschen/abgießen, mix=verrühren/vermengen, knead=kneten/Teig, season=würzen/abschmecken, blend=pürieren/mixen, rest=ruhen/ziehen lassen/warten, cool=kühlen/einfrieren, serve=anrichten/servieren, pour=ablöschen/aufgießen, add=Zutat hinzugeben, marinate=marinieren, grate=reiben, form=formen/füllen/schichten, microwave=Mikrowelle, prep=sonstiges Vorbereiten.
+Nimm für jeden Schritt die wichtigste Tätigkeit (bei "Zwiebeln würfeln und in der Pfanne anbraten" ist es fry). Genau so viele Einträge wie Schritte, gleiche Reihenfolge.
+emoji: genau EIN passendes Essens-Emoji für das Gericht (z. B. 🍔 für Burger, 🍝 für Pasta, 🍛 für Curry).`;
+      try {
+        const out = await callClaude(env.ANTHROPIC_API_KEY, system, `Gericht: ${title}\n` + steps.map((x, i) => `${i + 1}. ${x}`).join("\n"), schema);
+        const list = Array.isArray(out.steps) ? out.steps : [];
+        return reply(200, { emoji: String(out.emoji || "").slice(0, 8), steps: steps.map((_, i) => keys.includes(list[i]) ? list[i] : "prep") });
+      } catch (e) { return reply(502, { error: e.message || "Claude hat nicht geantwortet." }); }
+    }
 
     if (body.mode === "nutrition") {
       const items = Array.isArray(body.items) ? body.items.map(String).filter(Boolean).slice(0, 60) : [];

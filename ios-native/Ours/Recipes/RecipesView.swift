@@ -72,6 +72,11 @@ struct RecipesView: View {
             }
         }
         .task { if let uid = session.uid { await store.start(uid: uid, name: session.name) } }
+        // ältere Rezepte nach und nach mit Symbolen und passendem Emoji versehen
+        .task(id: store.recipes.count) {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            for r in store.list.filter({ !$0.steps.isEmpty && $0.lookHash != RecipeStore.lookHash($0) }).prefix(12) { store.ensureLook(r) }
+        }
         .sheet(item: $open) { r in NavigationStack { RecipeDetailView(store: store, id: r.id) } }
         .sheet(isPresented: $newRecipe) { RecipeEditView(store: store, recipe: nil) }
         .sheet(isPresented: $linkImport) { LinkImportSheet(store: store) { open = $0 } }
@@ -109,7 +114,7 @@ struct RecipeCard: View {
                 if let img = store.image(recipe.cover) {
                     Image(uiImage: img).resizable().scaledToFill()
                 } else {
-                    Text(RecipeCat.of(recipe.category)?.emoji ?? "🍽️").font(.system(size: 40))
+                    Text(DishEmoji.of(recipe)).font(.system(size: 52))
                 }
             }
             .frame(height: 130)
@@ -139,6 +144,7 @@ struct RecipeDetailView: View {
     @State private var servings: Int?
     @State private var edit = false
     @State private var confirmDelete = false
+    @State private var doneSteps: Set<Int> = []
 
     var body: some View {
         if let r = store.recipes[id] {
@@ -149,7 +155,7 @@ struct RecipeDetailView: View {
                     ZStack {
                         Color(hex: 0xF5E9DA)
                         if let img = store.image(r.cover) { Image(uiImage: img).resizable().scaledToFill() }
-                        else { Text(RecipeCat.of(r.category)?.emoji ?? "🍽️").font(.system(size: 70)) }
+                        else { Text(DishEmoji.of(r)).font(.system(size: 90)) }
                     }
                     .frame(height: 230)
                     .clipped()
@@ -220,16 +226,24 @@ struct RecipeDetailView: View {
                 } else if r.nutMissing > 0 {
                     Section("Nährwerte") { HStack { ProgressView(); Text("Nährwerte werden geschätzt …").foregroundStyle(.secondary) } }
                 }
-                Section("Zubereitung") {
+                Section {
                     ForEach(Array(r.steps.enumerated()), id: \.offset) { i, step in
-                        HStack(alignment: .top, spacing: 12) {
-                            Text("\(i + 1)").font(.headline).foregroundStyle(.white)
-                                .frame(width: 28, height: 28).background(OursPage.recipes.color, in: Circle())
-                            Text(step)
+                        Button {
+                            if doneSteps.contains(i) { doneSteps.remove(i) } else { doneSteps.insert(i) }
+                        } label: {
+                            StepCard(index: i, text: step, icon: store.icon(r, step: i), done: doneSteps.contains(i))
                         }
-                        .padding(.vertical, 2)
+                        .buttonStyle(.plain)
                     }
                     if r.steps.isEmpty { Text("Noch keine Schritte.").foregroundStyle(.secondary) }
+                } header: {
+                    HStack {
+                        Text("Zubereitung")
+                        Spacer()
+                        if !doneSteps.isEmpty { Button("Zurücksetzen") { doneSteps = [] }.font(.caption).textCase(nil) }
+                    }
+                } footer: {
+                    if !r.steps.isEmpty { Text("Tippe einen Schritt an, wenn er erledigt ist.") }
                 }
                 Section {
                     Button("Rezept löschen", role: .destructive) { confirmDelete = true }.frame(maxWidth: .infinity)
@@ -248,6 +262,8 @@ struct RecipeDetailView: View {
             .sensoryFeedback(.selection, trigger: servings)
             .tint(OursPage.recipes.color)
             .task(id: r.ingredients) { if r.nutMissing > 0 { store.estimate(id) } }
+            .task(id: r.steps) { store.ensureLook(r) }
+            .sensoryFeedback(.selection, trigger: doneSteps)
         } else {
             ContentUnavailableView("Rezept nicht gefunden", systemImage: "fork.knife")
         }
