@@ -102,13 +102,20 @@ struct RecipesView: View {
 
     private var filtered: [Recipe] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        let list = store.list.filter { r in
-            (cat == nil || r.category == cat) && (base == nil || base!.matches(r)) &&
-            (q.isEmpty || r.title.lowercased().contains(q) || r.ingredients.contains { $0.lowercased().contains(q) })
+        let list: [Recipe] = store.list.filter { (r: Recipe) -> Bool in
+            if let c = cat, r.category != c { return false }
+            if let b = base, !b.matches(r) { return false }
+            if q.isEmpty { return true }
+            if r.title.lowercased().contains(q) { return true }
+            return r.ingredients.contains { (i: String) -> Bool in i.lowercased().contains(q) }
         }
         guard haveMode else { return list }
         // mit dem Vorrat: am wenigsten fehlende Zutaten zuerst
-        return list.map { ($0, PantryMatch.missing($0, store.pantry).count) }.sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0.title < $1.0.title }.map(\.0)
+        let pantry = store.pantry
+        var scored: [(Recipe, Int)] = []
+        for r in list { scored.append((r, PantryMatch.missing(r, pantry).count)) }
+        scored.sort { (a: (Recipe, Int), b: (Recipe, Int)) -> Bool in a.1 != b.1 ? a.1 < b.1 : a.0.title < b.0.title }
+        return scored.map { $0.0 }
     }
 
     /// zweite Reihe: Grundlage (Nudeln, Reis …) und „Was ich habe“
