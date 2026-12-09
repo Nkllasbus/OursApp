@@ -21,6 +21,7 @@
 // - mode "fin-sync": Kontostände und Umsätze abrufen (nur lesen)
 // - mode "fin-end": Verbindung zur Bank wieder trennen
 // - mode "fin-cat": Umsätze automatisch Kategorien zuordnen (Claude)
+// - mode "meal-swap": ein Gericht im Wochenplan neu würfeln (passt zur Woche, Einkaufsliste wird angepasst)
 // - mode "meal-plan": Wochenplan fürs Essen nach Budget, Läden und Aufwand, mit gemeinsamen Zutaten und Einkaufsliste (Claude)
 // - mode "recipe-look": Symbol je Arbeitsschritt (fry, boil, bake …) und ein Emoji fürs Gericht (Claude)
 // - mode "mail-sort": Mails den Mail-Gruppen der App zuordnen (Claude, nur Absender/Betreff/Vorschau, braucht Firebase-Login)
@@ -134,6 +135,11 @@ export default {
     }
 
     if (!env.ANTHROPIC_API_KEY) return reply(500, { error: "Der API-Schlüssel fehlt in Cloudflare." });
+
+    if (body.mode === "meal-swap") {
+      try { return reply(200, await mealSwap(env.ANTHROPIC_API_KEY, body)); }
+      catch (e) { return reply(502, { error: e.message || "Neu würfeln hat nicht geklappt." }); }
+    }
 
     if (body.mode === "meal-plan") {
       try { return reply(200, await mealPlan(env.ANTHROPIC_API_KEY, body)); }
@@ -762,6 +768,34 @@ Regeln:
 - shared: 3–8 kurze Einträge wie "Sahne in 2 Gerichten". tip: ein kurzer Satz zur Vorbereitung (z. B. Meal-Prep am Sonntag).`;
   const out = await callClaude(key, system, `Tage: ${days.join(", ")}`, schema, 16000);
   return out;
+}
+
+// Ein Gericht im Wochenplan austauschen: passt zu den übrigen Gerichten und der Einkaufsliste
+async function mealSwap(key, b) {
+  const str = (x, n) => String(x || "").slice(0, n), arr = (x, n, m) => (Array.isArray(x) ? x : []).map(v => String(v).slice(0, m)).slice(0, n);
+  const persons = Math.max(1, Math.min(8, +b.persons || 2)), lazy = Math.max(1, Math.min(5, +b.lazy || 2)), budget = Math.max(0, +b.budget || 0);
+  const maxMin = [15, 25, 40, 60, 120][lazy - 1];
+  const own = (Array.isArray(b.own) ? b.own : []).slice(0, 40).map(r => `${str(r.id, 40)}: ${str(r.title, 100)}`);
+  const sections = ["Obst & Gemüse", "Kühlregal", "Fleisch & Fisch", "Brot & Backwaren", "Vorrat", "Gewürze & Öl", "Tiefkühl", "Getränke", "Sonstiges"];
+  const schema = { type: "object", additionalProperties: false, required: ["meal", "add", "remove", "note"], properties: {
+    meal: { type: "object", additionalProperties: false, required: ["title", "rid", "emoji", "minutes", "cost", "ingredients", "steps", "reuse"], properties: {
+      title: { type: "string" }, rid: { type: "string" }, emoji: { type: "string" }, minutes: { type: "integer" }, cost: { type: "number" },
+      ingredients: { type: "array", items: { type: "string" } }, steps: { type: "array", items: { type: "string" } }, reuse: { type: "string" } } },
+    add: { type: "array", items: { type: "object", additionalProperties: false, required: ["item", "amount", "section", "price", "store"], properties: {
+      item: { type: "string" }, amount: { type: "string" }, section: { type: "string", enum: sections }, price: { type: "number" }, store: { type: "string" } } } },
+    remove: { type: "array", items: { type: "string" } }, note: { type: "string" } } };
+  const system = `Du tauschst in einem Essens-Wochenplan ein einzelnes Gericht gegen ein anderes aus. Antworte auf Deutsch.
+- Das neue Gericht muss anders sein als "${str(b.old, 100)}" und als alle anderen Gerichte der Woche.
+- Mahlzeit: ${str(b.slot, 20)} am ${str(b.day, 20)}, für ${persons} Person(en), höchstens ${maxMin} Minuten.
+- Nutze möglichst Zutaten, die schon auf der Einkaufsliste stehen (ressourcenschonend), und schreibe in "reuse", was geteilt wird.
+- ${budget > 0 ? `Zusätzliche Einkäufe zusammen höchstens etwa ${budget.toFixed(2)} €.` : ""} Läden: ${arr(b.stores, 8, 40).join(", ") || "normaler Supermarkt"}.
+- ${b.diet && b.diet !== "alles" ? "Ernährung: " + str(b.diet, 30) + "." : ""} ${b.avoid ? "Vermeide: " + str(b.avoid, 200) + "." : ""}
+- ${own.length ? "Eigene Rezepte (id: Titel) – wenn eins gut passt und noch nicht in der Woche ist, nimm es mit rid = id und lass ingredients/steps leer:\n" + own.join("\n") : "rid immer leer."}
+- add: nur Zutaten, die zusätzlich gekauft werden müssen (nicht schon auf der Liste). remove: exakte Namen (wie auf der Liste) von Positionen, die NUR das alte Gericht gebraucht hat. note: ein kurzer Satz wie "Nutzt die Paprika und Sahne, die schon da sind".`;
+  const content = `Alte Zutaten: ${arr(b.oldIngredients, 30, 80).join(", ")}
+Andere Gerichte der Woche: ${arr(b.others, 30, 160).join(" | ")}
+Einkaufsliste: ${arr(b.shopping, 80, 80).join(", ")}`;
+  return await callClaude(key, system, content, schema, 4000);
 }
 
 /* ---------- Mails in Gruppen sortieren (Claude) ---------- */

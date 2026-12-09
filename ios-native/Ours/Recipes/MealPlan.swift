@@ -127,6 +127,67 @@ final class MealPlanStore {
     }
     var settingsPersons: Int { UserDefaults.standard.object(forKey: "plan.persons") as? Int ?? 2 }
 
+    // MARK: Einzelnes Gericht neu würfeln
+
+    var rerolling: Set<String> = []
+
+    /// Einstellungen aus dem letzten Planen (sonst die gespeicherten Vorgaben)
+    func currentOptions() -> Options {
+        if let o = lastOptions { return o }
+        let d = UserDefaults.standard
+        var slots = ["dinner"]; if d.bool(forKey: "plan.lunch") { slots.insert("lunch", at: 0) }; if d.bool(forKey: "plan.breakfast") { slots.insert("breakfast", at: 0) }
+        return Options(budget: budget > 0 ? budget : (d.object(forKey: "plan.budget") as? Double ?? 60), persons: d.object(forKey: "plan.persons") as? Int ?? 2,
+                       lazy: Int(d.object(forKey: "plan.lazy") as? Double ?? 2) + 1, slots: slots,
+                       stores: (d.string(forKey: "plan.stores") ?? "").split(separator: "|").map(String.init),
+                       useOwn: d.object(forKey: "plan.useOwn") as? Bool ?? true, diet: d.string(forKey: "plan.diet") ?? "alles",
+                       avoid: d.string(forKey: "plan.avoid") ?? "", pantry: d.string(forKey: "plan.pantry") ?? "")
+    }
+
+    /// ein anderes Gericht für diesen Platz – passend zum Rest der Woche, Einkaufsliste wird angepasst
+    func reroll(_ m: PlanMeal) async {
+        guard let ref, !rerolling.contains(m.id) else { return }
+        rerolling.insert(m.id); defer { rerolling.remove(m.id) }
+        let o = currentOptions()
+        let others = meals.values.flatMap(\.values).filter { $0.id != m.id }.map { "\($0.title) (\($0.ingredients.prefix(6).joined(separator: ", ")))" }
+        let own: [[String: Any]] = o.useOwn ? recipes.list.prefix(40).map { ["id": $0.id, "title": $0.title, "ingredients": Array($0.ingredients.prefix(12))] } : []
+        let body: [String: Any] = ["mode": "meal-swap", "old": m.title, "oldIngredients": m.ingredients, "slot": m.slot,
+                                   "day": Gym.date(m.day).formatted(.dateTime.weekday(.wide)), "others": others,
+                                   "shopping": shop.map { "\($0.item) \($0.amount)" }, "persons": o.persons, "lazy": o.lazy,
+                                   "budget": max(0, o.budget - (total > 0 ? total : plannedCost) + m.cost), "stores": o.stores,
+                                   "diet": o.diet, "avoid": o.avoid, "own": own, "used": meals.values.flatMap(\.values).map(\.title)]
+        do {
+            let d = try await Helper.post(body, timeout: 120)
+            let x = DB.dict(d["meal"])
+            guard let t = x["title"] as? String, !t.isEmpty else { throw MailError(text: "Claude hat kein Gericht vorgeschlagen.") }
+            let rid = (x["rid"] as? String).flatMap { recipes.recipes[$0] != nil ? $0 : nil }
+            let new = PlanMeal(day: m.day, slot: m.slot, title: t, rid: rid, emoji: (x["emoji"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+                               minutes: Int(DB.num(x["minutes"])), cost: DB.num(x["cost"]), ingredients: Gym.stringList(x["ingredients"]),
+                               steps: Gym.stringList(x["steps"]), reuse: x["reuse"] as? String ?? "", byAI: true)
+            set(new)
+            // Einkaufsliste: nicht mehr Gebrauchtes raus, Neues dazu
+            let remove = Set(Gym.stringList(d["remove"]).map { $0.lowercased() })
+            var list = shop.filter { !remove.contains($0.item.lowercased()) }.map { s -> [String: Any] in
+                ["item": s.item, "amount": s.amount, "section": s.section, "price": s.price, "store": s.store, "uses": s.uses, "done": s.done] }
+            for a in (d["add"] as? [Any]) ?? [] {
+                let y = DB.dict(a)
+                guard let it = y["item"] as? String, !it.isEmpty else { continue }
+                list.append(["item": it, "amount": y["amount"] as? String ?? "", "section": y["section"] as? String ?? "Sonstiges",
+                             "price": DB.num(y["price"]), "store": y["store"] as? String ?? "", "uses": 1, "done": false])
+            }
+            let newTotal = list.reduce(0.0) { $0 + DB.num($1["price"]) }
+            ref.child("shop").put(list)
+            ref.child("total").put(newTotal)
+            if let note = d["note"] as? String, !note.isEmpty { info = note } else { info = "Neu gewürfelt: \(t)" }
+        } catch {
+            self.error = error.localizedDescription.contains("Unbekannte") ? "Der Helfer in Cloudflare ist noch nicht aktualisiert (Neu würfeln fehlt)." : error.localizedDescription
+            progressVisible = false
+            rerollError = self.error
+        }
+    }
+
+    var info: String?
+    var rerollError: String?
+
     // MARK: automatisch (Claude über den Helfer)
 
     struct Options {
@@ -266,6 +327,14 @@ struct WeekPlanView: View {
             Button("Leeren", role: .destructive) { p.clearWeek() }
         }
         .fullScreenCover(isPresented: Binding(get: { p.progressVisible }, set: { p.progressVisible = $0 })) { PlanProgressView(plan: p) }
+        .alert("Neu würfeln", isPresented: Binding(get: { p.rerollError != nil }, set: { if !$0 { p.rerollError = nil; p.error = nil } })) { Button("OK") {} } message: { Text(p.rerollError ?? "") }
+        .overlay(alignment: .bottom) {
+            if let t = p.info {
+                Text(t).font(.subheadline.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(Color.black.opacity(0.78), in: Capsule()).padding(.bottom, 10)
+                    .task(id: t) { try? await Task.sleep(nanoseconds: 2_600_000_000); p.info = nil }
+            }
+        }
     }
 
     private func weekHeader(_ p: MealPlanStore) -> some View {
@@ -354,9 +423,13 @@ struct DayPlanCard: View {
             }
             ForEach(slots, id: \.self) { s in
                 if let m = plan.meal(day, s) {
-                    Button { open(m) } label: { MealRow(meal: m, recipes: plan.recipes) }.buttonStyle(.plain)
+                    HStack(spacing: 6) {
+                        Button { open(m) } label: { MealRow(meal: m, recipes: plan.recipes) }.buttonStyle(.plain)
+                        DiceButton(busy: plan.rerolling.contains(m.id)) { Task { await plan.reroll(m) } }
+                    }
                         .contextMenu {
-                            Button("Anderes Gericht", systemImage: "arrow.triangle.2.circlepath") { pick(s) }
+                            Button("Neu würfeln", systemImage: "dice") { Task { await plan.reroll(m) } }
+                            Button("Selbst aussuchen", systemImage: "arrow.triangle.2.circlepath") { pick(s) }
                             Button("Entfernen", systemImage: "trash", role: .destructive) { plan.remove(m) }
                         }
                 } else {
@@ -399,9 +472,32 @@ struct MealRow: View {
                 }
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// Würfel: ein anderes Gericht für diesen Platz
+struct DiceButton: View {
+    let busy: Bool
+    let action: () -> Void
+    @State private var spin = 0.0
+    var body: some View {
+        Button {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.6)) { spin += 360 }
+            action()
+        } label: {
+            ZStack {
+                Circle().fill(OursPage.recipes.color.opacity(0.12))
+                if busy { ProgressView().controlSize(.small) }
+                else { Image(systemName: "dice.fill").font(.system(size: 16)).foregroundStyle(OursPage.recipes.color).rotationEffect(.degrees(spin)) }
+            }
+            .frame(width: 38, height: 38)
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+        .sensoryFeedback(.impact(weight: .medium), trigger: spin)
+        .accessibilityLabel("Neu würfeln")
     }
 }
 
@@ -482,6 +578,12 @@ struct PlanMealDetail: View {
                     Section { Button { openRecipe = plan.saveAsRecipe(meal) } label: { Label("Als Rezept speichern", systemImage: "square.and.arrow.down") } }
                 }
             }
+            Section {
+                Button { Task { await plan.reroll(meal); dismiss() } } label: {
+                    HStack { Label("Neues Gericht würfeln", systemImage: "dice"); if plan.rerolling.contains(meal.id) { Spacer(); ProgressView() } }
+                }
+                .disabled(plan.rerolling.contains(meal.id))
+            } footer: { Text("Claude sucht ein anderes Gericht, das zum Rest der Woche passt, und passt die Einkaufsliste an.") }
             Section { Button("Aus dem Plan nehmen", role: .destructive) { plan.remove(meal); dismiss() } }
         }
         .navigationTitle(MealSlot2.label(meal.slot))
