@@ -22,7 +22,8 @@
 // - mode "fin-end": Verbindung zur Bank wieder trennen
 // - mode "fin-cat": Umsätze automatisch Kategorien zuordnen (Claude)
 // - mode "meal-swap": ein Gericht im Wochenplan neu würfeln (passt zur Woche, Einkaufsliste wird angepasst)
-// - mode "meal-plan": Wochenplan fürs Essen nach Budget, Läden und Aufwand, mit gemeinsamen Zutaten und Einkaufsliste (Claude)
+// - mode "meal-plan": Wochenplan fürs Essen nach Budget, Läden und Aufwand, mit gemeinsamen Zutaten und Einkaufsliste (Claude);
+//   danach sucht Claude die aktuellen Preise im Internet (Websuche) und korrigiert die Einkaufsliste (livePrices: false schaltet das ab)
 // - mode "recipe-look": Symbol je Arbeitsschritt (fry, boil, bake …) und ein Emoji fürs Gericht (Claude)
 // - mode "mail-sort": Mails den Mail-Gruppen der App zuordnen (Claude, nur Absender/Betreff/Vorschau, braucht Firebase-Login)
 // Jede fin-Anfrage braucht ein gültiges Firebase-Login (ID-Token), sonst wird sie abgelehnt.
@@ -759,7 +760,7 @@ async function mealPlan(key, b) {
 Regeln:
 - Genau ${days.length || 7} Tage, je Tag diese Mahlzeiten: ${slots.join(", ")}. Mengen für ${persons} Person(en).
 - Aufwand: höchstens ${maxMin} Minuten pro Gericht${lazy <= 2 ? ", wenig Abwasch, gern One-Pot/Blech, Reste vom Vortag sind erlaubt" : ""}.
-- ${budget > 0 ? `Die ganze Einkaufsliste muss zusammen höchstens ${budget} € kosten.` : "Budget egal, aber nicht verschwenderisch."} Preise realistisch für ${stores.length ? stores.join(", ") : "einen normalen Supermarkt"} (Discounter günstiger).
+- ${budget > 0 ? `Die ganze Einkaufsliste muss zusammen höchstens ${budget} € kosten – plane etwa 10 % darunter, weil die Preise danach im Internet nachgeprüft werden und oft höher sind, als man denkt.` : "Budget egal, aber nicht verschwenderisch."} Preise realistisch für ${stores.length ? stores.join(", ") : "einen normalen Supermarkt"} (Discounter günstiger).
 - SEHR WICHTIG – ressourcenschonend: Wähle Gerichte, die sich Zutaten teilen (z. B. ein Becher Sahne für zwei Gerichte, Paprika in drei Gerichten, Reis doppelt kochen und am nächsten Tag als Bratreis). Angebrochene Packungen sollen aufgebraucht werden. In "reuse" kurz schreiben, was das Gericht mit anderen teilt oder weiterverwendet.
 - ${b.diet && b.diet !== "alles" ? "Ernährung: " + String(b.diet).slice(0, 30) + "." : "Abwechslungsreich."} ${b.avoid ? "Vermeide: " + String(b.avoid).slice(0, 200) + "." : ""}
 - Schon zu Hause (nicht einkaufen): Salz, Pfeffer, Öl${b.pantry ? ", " + String(b.pantry).slice(0, 200) : ""}.
@@ -769,7 +770,58 @@ Regeln:
 - shopping: zusammengefasste Einkaufsliste mit üblichen Packungsgrößen, Preis je Position, Laden aus der Liste, uses = in wie vielen Gerichten verwendet. total = Summe der Einkaufsliste.
 - shared: 3–8 kurze Einträge wie "Sahne in 2 Gerichten". tip: ein kurzer Satz zur Vorbereitung (z. B. Meal-Prep am Sonntag).`;
   const out = await callClaude(key, system, `Tage: ${days.join(", ")}`, schema, 16000);
+  out.priced = false;
+  if (b.livePrices !== false && Array.isArray(out.shopping) && out.shopping.length) {
+    try { await livePrices(key, out, stores); } catch (e) { out.priceNote = "Aktuelle Preise konnten nicht abgerufen werden – geschätzt."; }
+  }
   return out;
+}
+
+// Aktuelle Preise: Claude sucht im Internet (Websites der Läden, Prospekte, Preisvergleiche) und korrigiert die Einkaufsliste
+async function livePrices(key, out, stores) {
+  const list = out.shopping.slice(0, 40);
+  const tools = [
+    { type: "web_search_20260318", name: "web_search", max_uses: 10, user_location: { type: "approximate", country: "DE", timezone: "Europe/Berlin" } },
+    { type: "web_fetch_20260318", name: "web_fetch", max_uses: 10 },
+  ];
+  const system = `Du recherchierst aktuelle Supermarktpreise in Deutschland. Nutze die Websites und Online-Prospekte der Läden (z. B. aldi-sued.de, aldi-nord.de, lidl.de, rewe.de, edeka.de, kaufland.de, penny.de, netto-online.de) und notfalls aktuelle Preisvergleiche. Normalpreise, keine Mitglieds- oder App-Preise. Antworte am Ende mit einer Liste: Nummer | Produkt und Packung | Preis in Euro | Laden | Quelle (Domain). Wenn du einen Preis nicht findest, schreibe "nicht gefunden".`;
+  const content = `Läden: ${stores.length ? stores.join(", ") : "Aldi, Lidl, Rewe"}\nEinkaufsliste:\n` + list.map((x, i) => `${i + 1}. ${x.item} (${x.amount})`).join("\n");
+  const messages = [{ role: "user", content }];
+  let data, container = null;
+  for (let round = 0; round < 6; round++) {
+    const req = { model: MODEL, max_tokens: 16000, fallbacks: "default", output_config: { effort: "low" }, system, messages, tools };
+    if (container) req.container = container;
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+      headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2026-10-21", "anthropic-beta": "server-side-fallback-2026-07-01" },
+      body: JSON.stringify(req) });
+    data = await r.json();
+    if (!r.ok) throw new Error(data?.error?.message || "Preissuche fehlgeschlagen");
+    if (data.container && data.container.id) container = data.container.id;
+    if (data.stop_reason !== "pause_turn") break;
+    messages.push({ role: "assistant", content: data.content });   // Suche läuft noch: unverändert weiterschicken
+  }
+  if (data.stop_reason === "refusal") throw new Error("abgelehnt");
+  const found = (data.content || []).filter(b => b.type === "text").map(b => b.text).join("\n").slice(0, 20000);
+  if (!found.trim()) throw new Error("leer");
+  // Ergebnis der Suche in die Einkaufsliste übernehmen (nur gefundene Preise)
+  const schema = { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: {
+    type: "object", additionalProperties: false, required: ["n", "found", "price", "pack", "source"], properties: {
+      n: { type: "integer" }, found: { type: "boolean" }, price: { type: "number" }, pack: { type: "string" }, source: { type: "string" } } } } } };
+  const res = await callClaude(key, "Übertrage die recherchierten Preise auf die nummerierte Einkaufsliste. n = Nummer der Liste. found = false, wenn kein Preis gefunden wurde. Rechne auf die benötigte Menge um, wenn mehrere Packungen nötig sind.",
+    "Liste:\n" + list.map((x, i) => `${i + 1}. ${x.item} (${x.amount})`).join("\n") + "\n\nRecherche:\n" + found, schema, 6000);
+  const oldTotal = out.shopping.reduce((a, x) => a + (+x.price || 0), 0);
+  let hits = 0;
+  for (const it of res.items || []) {
+    const x = list[it.n - 1]; if (!x || !it.found || !(it.price > 0)) continue;
+    x.price = Math.round(it.price * 100) / 100; x.checked = true; x.src = String(it.source || "").slice(0, 60);
+    if (it.pack) x.amount = String(it.pack).slice(0, 60);
+    hits++;
+  }
+  const newTotal = out.shopping.reduce((a, x) => a + (+x.price || 0), 0);
+  // Gerichte anteilig anpassen, damit die Summe zur Einkaufsliste passt
+  if (oldTotal > 0 && newTotal > 0) for (const d of out.days || []) for (const m of d.meals || []) m.cost = Math.round((+m.cost || 0) * newTotal / oldTotal * 100) / 100;
+  out.total = Math.round(newTotal * 100) / 100;
+  out.priced = hits > 0; out.pricedN = hits; out.pricedAt = Date.now();
 }
 
 // Ein Gericht im Wochenplan austauschen: passt zu den übrigen Gerichten und der Einkaufsliste

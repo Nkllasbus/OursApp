@@ -36,6 +36,8 @@ struct PlanMeal: Identifiable, Hashable {
 struct ShopItem: Identifiable, Hashable {
     let id: String
     var item: String, amount: String, section: String, price: Double, store: String, uses: Int, done: Bool
+    var checked = false     // Preis im Internet nachgeschaut
+    var src = ""            // Quelle, z. B. lidl.de
 }
 
 enum MealSlot2 {
@@ -54,6 +56,9 @@ final class MealPlanStore {
     var shared: [String] = []
     var tip = ""
     var budget: Double = 0
+    var priced = false
+    var pricedAt: Double = 0
+    var priceNote = ""
     var generating = false
     var error: String?
     /// Ladebildschirm beim Planen: sichtbar, bis man „Plan ansehen“ tippt
@@ -92,9 +97,11 @@ final class MealPlanStore {
         shop = shopRaw.compactMap { k, raw in
             let x = DB.dict(raw); guard let it = x["item"] as? String else { return nil }
             return ShopItem(id: k, item: it, amount: x["amount"] as? String ?? "", section: x["section"] as? String ?? "Sonstiges", price: DB.num(x["price"]),
-                            store: x["store"] as? String ?? "", uses: Int(DB.num(x["uses"])), done: (x["done"] as? Bool) ?? false)
+                            store: x["store"] as? String ?? "", uses: Int(DB.num(x["uses"])), done: (x["done"] as? Bool) ?? false,
+                            checked: (x["checked"] as? Bool) ?? false, src: x["src"] as? String ?? "")
         }.sorted { (Int($0.id) ?? 0) < (Int($1.id) ?? 0) }
         total = DB.num(v["total"]); shared = Gym.stringList(v["shared"]); tip = v["tip"] as? String ?? ""
+        priced = (v["priced"] as? Bool) ?? false; pricedAt = DB.num(v["pricedAt"]); priceNote = v["priceNote"] as? String ?? ""
         budget = DB.num(DB.dict(v["settings"])["budget"])
     }
 
@@ -192,6 +199,7 @@ final class MealPlanStore {
 
     struct Options {
         var budget: Double, persons: Int, lazy: Int, slots: [String], stores: [String], useOwn: Bool, diet: String, avoid: String, pantry: String
+        var livePrices = true
     }
 
     func generate(_ o: Options) async {
@@ -200,9 +208,9 @@ final class MealPlanStore {
         defer { generating = false }
         let own: [[String: Any]] = o.useOwn ? recipes.list.prefix(40).map { ["id": $0.id, "title": $0.title, "ingredients": Array($0.ingredients.prefix(15))] } : []
         let body: [String: Any] = ["mode": "meal-plan", "budget": o.budget, "persons": o.persons, "lazy": o.lazy, "slots": o.slots, "stores": o.stores,
-                                   "own": own, "diet": o.diet, "avoid": o.avoid, "pantry": o.pantry, "days": days.map { Gym.date($0).formatted(.dateTime.weekday(.wide)) }]
+                                   "own": own, "diet": o.diet, "avoid": o.avoid, "pantry": o.pantry, "livePrices": o.livePrices, "days": days.map { Gym.date($0).formatted(.dateTime.weekday(.wide)) }]
         do {
-            let d = try await Helper.post(body, timeout: 240)
+            let d = try await Helper.post(body, timeout: o.livePrices ? 480 : 240)
             var daysOut: [String: Any] = [:]
             for (i, raw) in ((d["days"] as? [Any]) ?? []).enumerated() where i < 7 {
                 var slots: [String: Any] = [:]
@@ -220,9 +228,11 @@ final class MealPlanStore {
             }
             let shopOut = ((d["shopping"] as? [Any]) ?? []).map { DB.dict($0) }.map { x -> [String: Any] in
                 ["item": x["item"] as? String ?? "", "amount": x["amount"] as? String ?? "", "section": x["section"] as? String ?? "Sonstiges",
-                 "price": DB.num(x["price"]), "store": x["store"] as? String ?? "", "uses": Int(DB.num(x["uses"]))]
+                 "price": DB.num(x["price"]), "store": x["store"] as? String ?? "", "uses": Int(DB.num(x["uses"])),
+                 "checked": (x["checked"] as? Bool) ?? false, "src": x["src"] as? String ?? ""]
             }
             ref.put(["days": daysOut, "shop": shopOut, "total": DB.num(d["total"]), "shared": Gym.stringList(d["shared"]), "tip": d["tip"] as? String ?? "",
+                     "priced": (d["priced"] as? Bool) ?? false, "pricedAt": DB.num(d["pricedAt"]), "priceNote": d["priceNote"] as? String ?? "",
                      "settings": ["budget": o.budget, "persons": o.persons, "lazy": o.lazy, "stores": o.stores], "at": DB.nowMs])
             finished = true
         } catch {
@@ -398,6 +408,12 @@ struct SummaryCard: View {
                             .background(Color(hex: 0x3F9467).opacity(0.12), in: Capsule()).foregroundStyle(Color(hex: 0x3F9467))
                     }
                 }
+            }
+            if plan.priced {
+                Label("Preise im Internet geprüft\(plan.pricedAt > 0 ? " am " + Date(timeIntervalSince1970: plan.pricedAt / 1000).formatted(.dateTime.day().month()) : "")", systemImage: "checkmark.seal.fill")
+                    .font(.caption).foregroundStyle(Color(hex: 0x3F9467))
+            } else if plan.total > 0 {
+                Label(plan.priceNote.isEmpty ? "Preise geschätzt" : plan.priceNote, systemImage: "questionmark.circle").font(.caption).foregroundStyle(.secondary)
             }
             if !plan.tip.isEmpty { Text(plan.tip).font(.caption).foregroundStyle(.secondary) }
         }
@@ -624,6 +640,11 @@ struct ShoppingListView: View {
                                     Text(s.item).strikethrough(s.done).foregroundStyle(s.done ? Color.secondary : Color.primary)
                                     Text([s.amount, s.store, s.uses > 1 ? "für \(s.uses) Gerichte" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                                         .font(.caption).foregroundStyle(.secondary)
+                                    if s.checked {
+                                        Label("aktueller Preis\(s.src.isEmpty ? "" : " · " + s.src)", systemImage: "checkmark.seal.fill").font(.caption2).foregroundStyle(Color(hex: 0x3F9467))
+                                    } else if s.price > 0 {
+                                        Text("geschätzt").font(.caption2).foregroundStyle(.tertiary)
+                                    }
                                 }
                                 Spacer()
                                 if s.price > 0 { Text(Money.euro(s.price)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary) }
@@ -664,6 +685,7 @@ struct PlanWizard: View {
     @AppStorage("plan.stores") private var storesRaw = ""
     @AppStorage("plan.avoid") private var avoid = ""
     @AppStorage("plan.pantry") private var pantry = ""
+    @AppStorage("plan.livePrices") private var livePrices = true
 
     private var stores: Set<String> {
         get { Set(storesRaw.split(separator: "|").map(String.init)) }
@@ -746,7 +768,10 @@ struct PlanWizard: View {
             if near.state != "done" || near.names.isEmpty {
                 ForEach(NearbyStores.common, id: \.self) { n in storeRow(n, dist: nil) }
             }
-        } header: { Text("Wo kaufst du ein?") } footer: { Text("Die Preise schätzt Claude für diese Läden – Discounter sind günstiger.") }
+            Toggle("Aktuelle Preise im Internet nachschauen", isOn: $livePrices)
+        } header: { Text("Wo kaufst du ein?") } footer: {
+            Text(livePrices ? "Claude sucht die Preise auf den Websites und in den Prospekten der Läden. Das dauert 1–2 Minuten länger." : "Ohne Internetsuche schätzt Claude die Preise – oft etwas zu niedrig.")
+        }
     }
 
     private func storeRow(_ n: String, dist: Int?) -> some View {
@@ -763,7 +788,7 @@ struct PlanWizard: View {
     private func start() {
         var slots = ["dinner"]; if lunch { slots.insert("lunch", at: 0) }; if breakfast { slots.insert("breakfast", at: 0) }
         let o = MealPlanStore.Options(budget: budget, persons: persons, lazy: Int(lazy) + 1, slots: slots, stores: stores.sorted(), useOwn: useOwn,
-                                      diet: diet, avoid: avoid, pantry: pantry)
+                                      diet: diet, avoid: avoid, pantry: pantry, livePrices: livePrices)
         dismiss()
         Task { await plan.generate(o) }
     }
@@ -798,7 +823,10 @@ struct PlanProgressView: View {
             Stage(icon: "calendar", title: "Auf die Woche verteilen", detail: "Schnelles an vollen Tagen, Reste am nächsten Tag", after: 40),
             Stage(icon: "eurosign.circle.fill", title: (o?.budget ?? 0) > 0 ? "Budget einhalten" : "Kosten schätzen", detail: (o?.budget ?? 0) > 0 ? "Höchstens \(Int(o?.budget ?? 0)) € für die Woche" : "Realistische Preise für deine Läden", after: 55),
             Stage(icon: "list.bullet.clipboard.fill", title: "Einkaufsliste schreiben", detail: "Nach Abteilungen sortiert", after: 70),
-        ]
+        ] + ((o?.livePrices ?? false) ? [
+            Stage(icon: "globe", title: "Aktuelle Preise nachschauen", detail: shops.isEmpty ? "Auf den Websites der Läden" : "Bei \(shops) im Internet", after: 85),
+            Stage(icon: "checkmark.seal.fill", title: "Einkaufsliste mit echten Preisen", detail: "Summe und Gerichte anpassen", after: 150),
+        ] : [])
     }
 
     var body: some View {
@@ -820,7 +848,7 @@ struct PlanProgressView: View {
             .padding(.bottom, 18)
             Text(plan.finished ? "Dein Wochenplan ist fertig" : plan.error != nil ? "Das hat nicht geklappt" : "Ich plane deine Woche …")
                 .font(.title2.bold())
-            Text(plan.finished ? summary : plan.error ?? "Das dauert etwa eine Minute.")
+            Text(plan.finished ? summary : plan.error ?? ((plan.lastOptions?.livePrices ?? false) ? "Das dauert etwa 2–3 Minuten." : "Das dauert etwa eine Minute."))
                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 30).padding(.top, 4)
 
             VStack(alignment: .leading, spacing: 14) {
@@ -882,6 +910,7 @@ struct PlanProgressView: View {
         var t = "\(n) Gerichte geplant"
         if plan.total > 0 { t += " · ca. \(Money.euro(plan.total))" }
         if !plan.shared.isEmpty { t += " · \(plan.shared.count)× Zutaten geteilt" }
+        if plan.priced { t += " · Preise geprüft" }
         return t
     }
 }
