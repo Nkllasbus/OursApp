@@ -41,7 +41,12 @@ struct BudgetView: View {
         .refreshable { await store.refresh() }
         .navigationTitle("Budget")
         .tint(BudgetCats.green)
-        .task { if let uid = session.uid { await store.start(uid: uid) } }
+        .task {
+            if let uid = session.uid { await store.start(uid: uid) }
+            // automatisch aktualisieren, wenn der letzte Abruf älter als 30 Minuten ist
+            for _ in 0..<20 where !store.loaded { try? await Task.sleep(nanoseconds: 250_000_000) }
+            if !store.eb.isEmpty && DB.nowMs - store.lastSyncAt > 30 * 60_000 { await store.sync(manual: false) }
+        }
         .onChange(of: tab) { UserDefaults.standard.set(tab.rawValue, forKey: "budget.tab") }
         .onChange(of: store.rawTx.count) { store.checkBudgetAlerts() }
         .sensoryFeedback(.selection, trigger: tab)

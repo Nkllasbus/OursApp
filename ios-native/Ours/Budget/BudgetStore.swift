@@ -30,6 +30,8 @@ final class BudgetStore {
     var extraIncome: [ExtraIncome] = []
     var customCats: [String] = []
     var lastSyncAt: Double = 0
+    /// beim letzten Abruf neu dazugekommene Umsätze (Name, Cent, Datum) – für Mitteilungen
+    @ObservationIgnored var lastNew: [(String, Int, String)] = []
     var syncing = false
     /// Bankname → Logo (aus der Bankenliste von Enable Banking, auf dem Gerät gespeichert)
     var logos: [String: String] = (UserDefaults.standard.dictionary(forKey: "bank.logos") as? [String: String]) ?? [:]
@@ -647,6 +649,7 @@ final class BudgetStore {
         syncing = true; message = nil
         defer { syncing = false }
         var nNew = 0, got = 0, newest = "", pend = 0, errs: [String] = []
+        lastNew = []
         for (sk, s) in eb {
             let accs = accounts.values.filter { $0.session == sk }
             if accs.isEmpty { continue }
@@ -672,7 +675,7 @@ final class BudgetStore {
                         let amount = Int(DB.num(t["amount"])), name = t["name"] as? String ?? "", text = t["text"] as? String ?? ""
                         let rawID = (t["id"] as? String) ?? Self.hashTx(date: date, amount: amount, name: name, text: text)
                         let id = String((a.id + "_" + rawID).replacingOccurrences(of: #"[.#$\[\]/\s]"#, with: "_", options: .regularExpression).prefix(120))
-                        if rawTx[id] == nil { nNew += 1 }
+                        if rawTx[id] == nil { nNew += 1; if (t["pending"] as? Bool) != true { lastNew.append((name.isEmpty ? text : name, amount, date)) } }
                         let pending = (t["pending"] as? Bool) == true
                         let base: [String: Any] = ["acc": a.id, "date": date, "amount": amount, "name": name, "text": text,
                                                    "pending": pending ? true as Any : NSNull(), "src": "eb"]

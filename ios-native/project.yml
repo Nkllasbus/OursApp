@@ -28,6 +28,8 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Light
         ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [de.nkllasbus.ours.refresh]
         CFBundleURLTypes:
           - CFBundleURLName: de.nkllasbus.ours
             CFBundleURLSchemes: [ours]

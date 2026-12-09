@@ -34,8 +34,9 @@ struct OursApp: App {
             .environment(session)
             .tint(Color.accentColor)
             .preferredColorScheme(.light)
-            .onAppear { session.start() }
+            .onAppear { session.start(); BackgroundSync.schedule() }
         }
+        .backgroundTask(.appRefresh(BackgroundSync.taskID)) { await BackgroundSync.run() }
     }
 }
 

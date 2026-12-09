@@ -199,6 +199,7 @@ struct BankPushSection: View {
         do {
             let d = try await Helper.post(["mode": "push-cats", "token": t, "cats": cats])
             devices = Int(DB.num(d["devices"])); banks = Int(DB.num(d["banks"]))
+            UserDefaults.standard.set(devices ?? 0, forKey: "push.devices")
             txOn = (DB.dict(d["cats"])["tx"] as? Bool) ?? true
             msg = nil
         } catch {
