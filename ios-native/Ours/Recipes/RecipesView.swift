@@ -13,6 +13,7 @@ struct RecipesView: View {
     @State private var photoImport = false
     @State private var open: Recipe?
     @State private var creating = false
+    @AppStorage("recipes.tab") private var tab = "list"
     private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
@@ -28,9 +29,19 @@ struct RecipesView: View {
                     Button("Sammlung anlegen") { creating = true; Task { try? await store.createSpace(); creating = false } }
                         .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).disabled(creating)
                 }
+            } else if tab == "week" {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        tabPicker
+                        WeekPlanView(recipes: store)
+                    }
+                    .padding(.bottom, 30)
+                }
+                .background(Color(.systemGroupedBackground))
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        tabPicker
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 chip("Alle", nil)
@@ -59,7 +70,8 @@ struct RecipesView: View {
                 .refreshable { try? await Task.sleep(nanoseconds: 400_000_000) }
             }
         }
-        .navigationTitle("Rezepte")
+        .navigationTitle(tab == "week" ? "Wochenplan" : "Rezepte")
+        .sensoryFeedback(.selection, trigger: tab)
         .tint(OursPage.recipes.color)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -89,6 +101,15 @@ struct RecipesView: View {
             (cat == nil || r.category == cat) &&
             (q.isEmpty || r.title.lowercased().contains(q) || r.ingredients.contains { $0.lowercased().contains(q) })
         }
+    }
+
+    private var tabPicker: some View {
+        Picker("Ansicht", selection: $tab) {
+            Text("Rezepte").tag("list")
+            Text("Wochenplan").tag("week")
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, 16)
     }
 
     private func chip(_ title: String, _ id: String?) -> some View {

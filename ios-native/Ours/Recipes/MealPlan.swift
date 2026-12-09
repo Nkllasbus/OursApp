@@ -1,0 +1,668 @@
+import SwiftUI
+import MapKit
+import CoreLocation
+import FirebaseDatabase
+
+// MARK: - Daten: spaces/<rezepte>/weeks/<Montag>
+
+struct PlanMeal: Identifiable, Hashable {
+    var id: String { day + slot }
+    var day: String
+    var slot: String            // breakfast | lunch | dinner
+    var title: String
+    var rid: String?            // eigenes Rezept
+    var emoji: String?
+    var minutes: Int
+    var cost: Double
+    var ingredients: [String]
+    var steps: [String]
+    var reuse: String
+    var byAI: Bool
+
+    static func parse(day: String, slot: String, _ raw: Any?) -> PlanMeal? {
+        let v = DB.dict(raw)
+        guard let t = v["title"] as? String, !t.isEmpty else { return nil }
+        let rid = (v["rid"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return PlanMeal(day: day, slot: slot, title: t, rid: rid, emoji: v["emoji"] as? String, minutes: Int(DB.num(v["min"])), cost: DB.num(v["cost"]),
+                        ingredients: Gym.stringList(v["ing"]), steps: Gym.stringList(v["steps"]), reuse: v["reuse"] as? String ?? "", byAI: (v["by"] as? String) == "ai")
+    }
+    var dict: [String: Any] {
+        var d: [String: Any] = ["title": title, "min": minutes, "cost": cost, "ing": ingredients, "steps": steps, "reuse": reuse, "by": byAI ? "ai" : "me"]
+        if let rid { d["rid"] = rid }; if let emoji { d["emoji"] = emoji }
+        return d
+    }
+}
+
+struct ShopItem: Identifiable, Hashable {
+    let id: String
+    var item: String, amount: String, section: String, price: Double, store: String, uses: Int, done: Bool
+}
+
+enum MealSlot2 {
+    static let all = ["breakfast", "lunch", "dinner"]
+    static func label(_ s: String) -> String { ["breakfast": "Frühstück", "lunch": "Mittag", "dinner": "Abend"][s] ?? s }
+}
+
+@MainActor
+@Observable
+final class MealPlanStore {
+    let recipes: RecipeStore
+    var monday: String = Gym.iso(Gym.monday(offsetWeeks: 0))
+    var meals: [String: [String: PlanMeal]] = [:]   // Tag → Slot → Gericht
+    var shop: [ShopItem] = []
+    var total: Double = 0
+    var shared: [String] = []
+    var tip = ""
+    var budget: Double = 0
+    var generating = false
+    var error: String?
+    @ObservationIgnored private var handle: (DatabaseReference, UInt)?
+
+    init(recipes: RecipeStore) { self.recipes = recipes }
+
+    var days: [String] { (0..<7).map { Gym.iso(Calendar.current.date(byAdding: .day, value: $0, to: Gym.date(monday))!) } }
+    private var ref: DatabaseReference? { recipes.sid.map { DB.root.child("spaces/\($0)/weeks/\(monday)") } }
+
+    func setWeek(_ offset: Int) {
+        monday = Gym.iso(Gym.monday(offsetWeeks: offset))
+        attach()
+    }
+
+    func attach() {
+        if let hh = handle { hh.0.removeObserver(withHandle: hh.1) }
+        meals = [:]; shop = []; total = 0; shared = []; tip = ""
+        guard let ref else { return }
+        ref.keepSynced(true)
+        let h = ref.observe(.value) { [weak self] snap in
+            let v = DB.dict(snap.value)
+            Task { @MainActor in self?.apply(v) }
+        }
+        handle = (ref, h)
+    }
+
+    private func apply(_ v: [String: Any]) {
+        var m: [String: [String: PlanMeal]] = [:]
+        for (d, slots) in DB.dict(v["days"]) { for (s, raw) in DB.dict(slots) { if let x = PlanMeal.parse(day: d, slot: s, raw) { m[d, default: [:]][s] = x } } }
+        meals = m
+        let shopRaw: [(String, Any)] = (v["shop"] as? [Any]).map { $0.enumerated().map { (String($0.offset), $0.element) } } ?? DB.dict(v["shop"]).map { ($0.key, $0.value) }
+        shop = shopRaw.compactMap { k, raw in
+            let x = DB.dict(raw); guard let it = x["item"] as? String else { return nil }
+            return ShopItem(id: k, item: it, amount: x["amount"] as? String ?? "", section: x["section"] as? String ?? "Sonstiges", price: DB.num(x["price"]),
+                            store: x["store"] as? String ?? "", uses: Int(DB.num(x["uses"])), done: (x["done"] as? Bool) ?? false)
+        }.sorted { (Int($0.id) ?? 0) < (Int($1.id) ?? 0) }
+        total = DB.num(v["total"]); shared = Gym.stringList(v["shared"]); tip = v["tip"] as? String ?? ""
+        budget = DB.num(DB.dict(v["settings"])["budget"])
+    }
+
+    func meal(_ day: String, _ slot: String) -> PlanMeal? { meals[day]?[slot] }
+    var plannedCost: Double { meals.values.flatMap(\.values).reduce(0) { $0 + $1.cost } }
+
+    // MARK: von Hand
+
+    func set(_ m: PlanMeal) {
+        ref?.child("days/\(m.day)/\(m.slot)").put(m.dict)
+        meals[m.day, default: [:]][m.slot] = m
+    }
+    func remove(_ m: PlanMeal) {
+        ref?.child("days/\(m.day)/\(m.slot)").drop()
+        meals[m.day]?[m.slot] = nil
+    }
+    func toggleShop(_ s: ShopItem) {
+        ref?.child("shop/\(s.id)/done").put(!s.done)
+        if let i = shop.firstIndex(of: s) { shop[i].done.toggle() }
+    }
+    func clearWeek() { ref?.drop() }
+
+    /// Gericht aus dem Plan als eigenes Rezept speichern
+    func saveAsRecipe(_ m: PlanMeal) -> String {
+        let r = Recipe(id: RecipeStore.newID(), title: m.title, cover: nil, category: "haupt", servings: max(1, settingsPersons), ingredients: m.ingredients,
+                       steps: m.steps, source: nil, stars: nil, have: [], createdAt: DB.nowMs)
+        recipes.save(r, isNew: true)
+        var x = m; x.rid = r.id; set(x)
+        return r.id
+    }
+    var settingsPersons: Int { UserDefaults.standard.object(forKey: "plan.persons") as? Int ?? 2 }
+
+    // MARK: automatisch (Claude über den Helfer)
+
+    struct Options {
+        var budget: Double, persons: Int, lazy: Int, slots: [String], stores: [String], useOwn: Bool, diet: String, avoid: String, pantry: String
+    }
+
+    func generate(_ o: Options) async {
+        guard let ref else { return }
+        generating = true; error = nil
+        defer { generating = false }
+        let own: [[String: Any]] = o.useOwn ? recipes.list.prefix(40).map { ["id": $0.id, "title": $0.title, "ingredients": Array($0.ingredients.prefix(15))] } : []
+        let body: [String: Any] = ["mode": "meal-plan", "budget": o.budget, "persons": o.persons, "lazy": o.lazy, "slots": o.slots, "stores": o.stores,
+                                   "own": own, "diet": o.diet, "avoid": o.avoid, "pantry": o.pantry, "days": days.map { Gym.date($0).formatted(.dateTime.weekday(.wide)) }]
+        do {
+            let d = try await Helper.post(body, timeout: 240)
+            var daysOut: [String: Any] = [:]
+            for (i, raw) in ((d["days"] as? [Any]) ?? []).enumerated() where i < 7 {
+                var slots: [String: Any] = [:]
+                for m in (DB.dict(raw)["meals"] as? [Any]) ?? [] {
+                    let x = DB.dict(m)
+                    guard let slot = x["slot"] as? String, o.slots.contains(slot), let t = x["title"] as? String else { continue }
+                    let rid = (x["rid"] as? String).flatMap { id in recipes.recipes[id] != nil ? id : nil }
+                    var e: [String: Any] = ["title": t, "min": Int(DB.num(x["minutes"])), "cost": DB.num(x["cost"]), "ing": Gym.stringList(x["ingredients"]),
+                                            "steps": Gym.stringList(x["steps"]), "reuse": x["reuse"] as? String ?? "", "by": "ai"]
+                    if let rid { e["rid"] = rid }
+                    if let em = x["emoji"] as? String, !em.isEmpty { e["emoji"] = em }
+                    slots[slot] = e
+                }
+                daysOut[days[i]] = slots
+            }
+            let shopOut = ((d["shopping"] as? [Any]) ?? []).map { DB.dict($0) }.map { x -> [String: Any] in
+                ["item": x["item"] as? String ?? "", "amount": x["amount"] as? String ?? "", "section": x["section"] as? String ?? "Sonstiges",
+                 "price": DB.num(x["price"]), "store": x["store"] as? String ?? "", "uses": Int(DB.num(x["uses"]))]
+            }
+            ref.put(["days": daysOut, "shop": shopOut, "total": DB.num(d["total"]), "shared": Gym.stringList(d["shared"]), "tip": d["tip"] as? String ?? "",
+                     "settings": ["budget": o.budget, "persons": o.persons, "lazy": o.lazy, "stores": o.stores], "at": DB.nowMs])
+        } catch {
+            self.error = error.localizedDescription.contains("Unbekannte") ? "Der Helfer in Cloudflare ist noch nicht aktualisiert (Wochenplan fehlt)." : error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Supermärkte in der Nähe
+
+@MainActor
+@Observable
+final class NearbyStores: NSObject, CLLocationManagerDelegate {
+    var names: [(String, Int)] = []   // Kette, Entfernung in m
+    var state = "idle"                // idle | locating | done | denied
+    private let lm = CLLocationManager()
+
+    static let common = ["Aldi", "Lidl", "Penny", "Netto", "Rewe", "Edeka", "Kaufland", "Norma", "Globus", "Tegut"]
+
+    func find() {
+        lm.delegate = self
+        state = "locating"
+        if lm.authorizationStatus == .notDetermined { lm.requestWhenInUseAuthorization() } else { lm.requestLocation() }
+    }
+    nonisolated func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
+        Task { @MainActor in
+            switch m.authorizationStatus {
+            case .authorizedWhenInUse, .authorizedAlways: m.requestLocation()
+            case .denied, .restricted: self.state = "denied"
+            default: break
+            }
+        }
+    }
+    nonisolated func locationManager(_ m: CLLocationManager, didFailWithError error: Error) { Task { @MainActor in if self.state == "locating" { self.state = "denied" } } }
+    nonisolated func locationManager(_ m: CLLocationManager, didUpdateLocations locs: [CLLocation]) {
+        guard let loc = locs.last else { return }
+        Task { @MainActor in await self.search(loc) }
+    }
+
+    private func search(_ loc: CLLocation) async {
+        let req = MKLocalSearch.Request()
+        req.naturalLanguageQuery = "Supermarkt"
+        req.region = MKCoordinateRegion(center: loc.coordinate, latitudinalMeters: 6000, longitudinalMeters: 6000)
+        req.resultTypes = .pointOfInterest
+        let items = (try? await MKLocalSearch(request: req).start())?.mapItems ?? []
+        var best: [String: Int] = [:]
+        for it in items {
+            let raw = it.name ?? ""
+            // Kette erkennen (z. B. „REWE Markt Müller“ → Rewe)
+            let chain = Self.common.first { raw.lowercased().contains($0.lowercased()) } ?? raw.split(separator: " ").first.map(String.init) ?? raw
+            guard !chain.isEmpty else { continue }
+            let dist = Int(it.placemark.location?.distance(from: loc) ?? 99999)
+            best[chain] = min(best[chain] ?? Int.max, dist)
+        }
+        names = best.sorted { $0.value < $1.value }.prefix(12).map { ($0.key, $0.value) }
+        state = "done"
+    }
+}
+
+// MARK: - Wochenansicht
+
+struct WeekPlanView: View {
+    let recipes: RecipeStore
+    @State private var plan: MealPlanStore?
+    @State private var offset = 0
+    @State private var wizard = false
+    @State private var picking: PickRef?
+    @State private var openMeal: PlanMeal?
+    @State private var showShop = false
+    @State private var confirmClear = false
+
+    struct PickRef: Identifiable { let day: String; let slot: String; var id: String { day + slot } }
+
+    var body: some View {
+        Group {
+            if let plan { content(plan) } else { ProgressView().padding(.top, 40) }
+        }
+        .onAppear {
+            if plan == nil { let p = MealPlanStore(recipes: recipes); p.attach(); plan = p }
+        }
+        .onChange(of: recipes.sid) { plan?.attach() }
+    }
+
+    @ViewBuilder private func content(_ p: MealPlanStore) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            weekHeader(p)
+            actionCard(p)
+            if !p.shared.isEmpty || p.total > 0 { SummaryCard(plan: p) }
+            ForEach(p.days, id: \.self) { d in
+                DayPlanCard(plan: p, day: d, pick: { picking = PickRef(day: d, slot: $0) }, open: { openMeal = $0 })
+            }
+            if !p.meals.isEmpty {
+                Button("Woche leeren", role: .destructive) { confirmClear = true }.frame(maxWidth: .infinity).padding(.top, 4)
+            }
+        }
+        .padding(.horizontal, 16)
+        .sheet(isPresented: $wizard) { PlanWizard(plan: p) }
+        .sheet(item: $picking) { r in PickMealSheet(plan: p, day: r.day, slot: r.slot) }
+        .sheet(item: $openMeal) { m in NavigationStack { PlanMealDetail(plan: p, meal: m) } }
+        .sheet(isPresented: $showShop) { NavigationStack { ShoppingListView(plan: p) } }
+        .confirmationDialog("Ganze Woche leeren?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Leeren", role: .destructive) { p.clearWeek() }
+        }
+        .alert("Wochenplan", isPresented: Binding(get: { p.error != nil }, set: { if !$0 { p.error = nil } })) { Button("OK") {} } message: { Text(p.error ?? "") }
+    }
+
+    private func weekHeader(_ p: MealPlanStore) -> some View {
+        HStack {
+            Button { offset -= 1; p.setWeek(offset) } label: { Image(systemName: "chevron.left").frame(width: 36, height: 36) }
+            Spacer()
+            VStack(spacing: 1) {
+                Text(offset == 0 ? "Diese Woche" : offset == 1 ? "Nächste Woche" : offset == -1 ? "Letzte Woche" : "Woche").font(.headline)
+                Text("\(Gym.date(p.days[0]).formatted(.dateTime.day().month())) – \(Gym.date(p.days[6]).formatted(.dateTime.day().month()))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button { offset += 1; p.setWeek(offset) } label: { Image(systemName: "chevron.right").frame(width: 36, height: 36) }
+        }
+        .sensoryFeedback(.selection, trigger: offset)
+    }
+
+    private func actionCard(_ p: MealPlanStore) -> some View {
+        HStack(spacing: 10) {
+            Button { wizard = true } label: {
+                Label(p.generating ? "Plane …" : "Woche planen lassen", systemImage: "wand.and.stars")
+                    .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .foregroundStyle(.white).background(OursPage.recipes.color.gradient, in: Capsule())
+            }
+            .disabled(p.generating)
+            if !p.shop.isEmpty {
+                Button { showShop = true } label: {
+                    Label("Einkauf", systemImage: "cart").font(.subheadline.weight(.semibold)).padding(.vertical, 12).padding(.horizontal, 16)
+                        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                }
+            }
+        }
+        .buttonStyle(PressStyle())
+        .overlay(alignment: .bottom) {
+            if p.generating {
+                Text("Claude stellt deinen Plan zusammen – das dauert etwa eine Minute.").font(.caption).foregroundStyle(.secondary).offset(y: 22)
+            }
+        }
+        .padding(.bottom, p.generating ? 18 : 0)
+    }
+}
+
+struct SummaryCard: View {
+    let plan: MealPlanStore
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(Money.euro(plan.total > 0 ? plan.total : plan.plannedCost)).font(.title2.bold())
+                if plan.budget > 0 { Text("von \(Money.euro(plan.budget)) Budget").foregroundStyle(.secondary) }
+                Spacer()
+            }
+            if plan.budget > 0 {
+                ProgressView(value: min(1, (plan.total > 0 ? plan.total : plan.plannedCost) / plan.budget))
+                    .tint((plan.total > plan.budget) ? BudgetCats.red : OursPage.recipes.color)
+            }
+            if !plan.shared.isEmpty {
+                Text("Mehrfach verwendet").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 2)
+                FlowLayout(spacing: 6) {
+                    ForEach(plan.shared, id: \.self) { s in
+                        Text("♻︎ " + s).font(.caption).padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(Color(hex: 0x3F9467).opacity(0.12), in: Capsule()).foregroundStyle(Color(hex: 0x3F9467))
+                    }
+                }
+            }
+            if !plan.tip.isEmpty { Text(plan.tip).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+struct DayPlanCard: View {
+    let plan: MealPlanStore
+    let day: String
+    let pick: (String) -> Void
+    let open: (PlanMeal) -> Void
+
+    var body: some View {
+        let isToday = day == Gym.iso(Date())
+        let slots = plan.meals.values.flatMap(\.keys).contains("breakfast") ? MealSlot2.all : ["lunch", "dinner"]
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(Gym.date(day).formatted(.dateTime.weekday(.wide))).font(.headline).foregroundStyle(isToday ? OursPage.recipes.color : .primary)
+                Text(Gym.date(day).formatted(.dateTime.day().month())).font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+            }
+            ForEach(slots, id: \.self) { s in
+                if let m = plan.meal(day, s) {
+                    Button { open(m) } label: { MealRow(meal: m, recipes: plan.recipes) }.buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Anderes Gericht", systemImage: "arrow.triangle.2.circlepath") { pick(s) }
+                            Button("Entfernen", systemImage: "trash", role: .destructive) { plan.remove(m) }
+                        }
+                } else {
+                    Button { pick(s) } label: {
+                        HStack {
+                            Text(MealSlot2.label(s)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+                            Label("Gericht eintragen", systemImage: "plus").font(.subheadline).foregroundStyle(OursPage.recipes.color)
+                            Spacer()
+                        }
+                        .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+struct MealRow: View {
+    let meal: PlanMeal
+    let recipes: RecipeStore
+    var body: some View {
+        let r = meal.rid.flatMap { recipes.recipes[$0] }
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(hex: 0xF5E9DA))
+                if let r, let img = recipes.image(r.cover) { Image(uiImage: img).resizable().scaledToFill() }
+                else { Text(meal.emoji ?? r.map { DishEmoji.of($0) } ?? DishEmoji.guess(meal.title) ?? "🍽️").font(.system(size: 24)) }
+            }
+            .frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(MealSlot2.label(meal.slot)).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Text(meal.title).font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(.primary)
+                HStack(spacing: 8) {
+                    if meal.minutes > 0 { Label("\(meal.minutes) Min.", systemImage: "clock").font(.caption2).foregroundStyle(.secondary) }
+                    if meal.cost > 0 { Text(Money.euro(meal.cost)).font(.caption2).foregroundStyle(.secondary) }
+                    if r != nil { Label("Dein Rezept", systemImage: "book.closed").font(.caption2).foregroundStyle(OursPage.recipes.color) }
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Gericht von Hand eintragen
+
+struct PickMealSheet: View {
+    let plan: MealPlanStore
+    let day: String
+    let slot: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var q = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !q.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Section {
+                        Button { add(title: q.trimmingCharacters(in: .whitespaces), rid: nil) } label: { Label("„\(q)“ eintragen", systemImage: "square.and.pencil") }
+                    }
+                }
+                Section("Deine Rezepte") {
+                    let list = plan.recipes.list.filter { q.isEmpty || $0.title.localizedCaseInsensitiveContains(q) }
+                    if list.isEmpty { Text("Keine passenden Rezepte.").foregroundStyle(.secondary) }
+                    ForEach(list) { r in
+                        Button { add(title: r.title, rid: r.id) } label: {
+                            HStack { Text(DishEmoji.of(r)); Text(r.title).foregroundStyle(.primary) }
+                        }
+                    }
+                }
+            }
+            .searchable(text: $q, placement: .navigationBarDrawer(displayMode: .always), prompt: "Rezept suchen oder Gericht eintippen")
+            .navigationTitle("\(Gym.date(day).formatted(.dateTime.weekday(.wide))) · \(MealSlot2.label(slot))")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } } }
+        }
+    }
+
+    private func add(title: String, rid: String?) {
+        plan.set(PlanMeal(day: day, slot: slot, title: title, rid: rid, emoji: nil, minutes: 0, cost: 0, ingredients: [], steps: [], reuse: "", byAI: false))
+        dismiss()
+    }
+}
+
+// MARK: - Gericht ansehen
+
+struct PlanMealDetail: View {
+    let plan: MealPlanStore
+    let meal: PlanMeal
+    @Environment(\.dismiss) private var dismiss
+    @State private var openRecipe: String?
+
+    var body: some View {
+        let r = meal.rid.flatMap { plan.recipes.recipes[$0] }
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(meal.emoji ?? r.map { DishEmoji.of($0) } ?? DishEmoji.guess(meal.title) ?? "🍽️").font(.system(size: 54))
+                    Text(meal.title).font(.title2.bold())
+                    HStack(spacing: 12) {
+                        if meal.minutes > 0 { Label("\(meal.minutes) Min.", systemImage: "clock") }
+                        if meal.cost > 0 { Label("ca. \(Money.euro(meal.cost))", systemImage: "eurosign.circle") }
+                    }
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    if !meal.reuse.isEmpty { Label(meal.reuse, systemImage: "arrow.3.trianglepath").font(.subheadline).foregroundStyle(Color(hex: 0x3F9467)) }
+                }
+                .padding(.vertical, 4)
+            }
+            if let r {
+                Section { Button { openRecipe = r.id } label: { Label("Rezept öffnen", systemImage: "book.closed") } }
+            } else {
+                if !meal.ingredients.isEmpty { Section("Zutaten") { ForEach(meal.ingredients, id: \.self) { Text($0) } } }
+                if !meal.steps.isEmpty {
+                    Section("Zubereitung") {
+                        ForEach(Array(meal.steps.enumerated()), id: \.offset) { i, s in StepCard(index: i, text: s, icon: StepIcon.guess(s)) }
+                    }
+                }
+                if !meal.ingredients.isEmpty || !meal.steps.isEmpty {
+                    Section { Button { openRecipe = plan.saveAsRecipe(meal) } label: { Label("Als Rezept speichern", systemImage: "square.and.arrow.down") } }
+                }
+            }
+            Section { Button("Aus dem Plan nehmen", role: .destructive) { plan.remove(meal); dismiss() } }
+        }
+        .navigationTitle(MealSlot2.label(meal.slot))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+        .sheet(item: Binding(get: { openRecipe.map { RidRef(id: $0) } }, set: { openRecipe = $0?.id })) { x in
+            NavigationStack { RecipeDetailView(store: plan.recipes, id: x.id) }
+        }
+    }
+}
+
+struct RidRef: Identifiable { let id: String }
+
+// MARK: - Einkaufsliste
+
+struct ShoppingListView: View {
+    let plan: MealPlanStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let groups = Dictionary(grouping: plan.shop, by: \.section).sorted { $0.key < $1.key }
+        let open = plan.shop.filter { !$0.done }.reduce(0) { $0 + $1.price }
+        List {
+            Section {
+                HStack {
+                    Text("Noch zu kaufen").foregroundStyle(.secondary)
+                    Spacer()
+                    Text("ca. \(Money.euro(open))").bold()
+                }
+            }
+            ForEach(groups, id: \.key) { sec, items in
+                Section(sec) {
+                    ForEach(items) { s in
+                        Button { plan.toggleShop(s) } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: s.done ? "checkmark.circle.fill" : "circle").foregroundStyle(s.done ? OursPage.recipes.color : Color.secondary).font(.title3)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(s.item).strikethrough(s.done).foregroundStyle(s.done ? Color.secondary : Color.primary)
+                                    Text([s.amount, s.store, s.uses > 1 ? "für \(s.uses) Gerichte" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if s.price > 0 { Text(Money.euro(s.price)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary) }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Einkaufsliste")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+            ToolbarItem(placement: .topBarLeading) {
+                ShareLink(item: groups.map { "\($0.key):\n" + $0.value.map { "• \($0.item) \($0.amount)" }.joined(separator: "\n") }.joined(separator: "\n\n")) {
+                    Image(systemName: "square.and.arrow.up")
+                }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: plan.shop.map(\.done))
+    }
+}
+
+// MARK: - Woche planen lassen
+
+struct PlanWizard: View {
+    let plan: MealPlanStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var near = NearbyStores()
+    @AppStorage("plan.budget") private var budget: Double = 60
+    @AppStorage("plan.lazy") private var lazy: Double = 2
+    @AppStorage("plan.persons") private var persons = 2
+    @AppStorage("plan.useOwn") private var useOwn = true
+    @AppStorage("plan.lunch") private var lunch = false
+    @AppStorage("plan.breakfast") private var breakfast = false
+    @AppStorage("plan.diet") private var diet = "alles"
+    @AppStorage("plan.stores") private var storesRaw = ""
+    @AppStorage("plan.avoid") private var avoid = ""
+    @AppStorage("plan.pantry") private var pantry = ""
+
+    private var stores: Set<String> {
+        get { Set(storesRaw.split(separator: "|").map(String.init)) }
+    }
+    private func toggle(_ s: String) {
+        var x = stores; if x.contains(s) { x.remove(s) } else { x.insert(s) }
+        storesRaw = x.sorted().joined(separator: "|")
+    }
+
+    private static let lazyText: [(String, String)] = [
+        ("Sehr faul", "max. 15 Minuten, kaum Abwasch, gern One-Pot"),
+        ("Eher faul", "bis 25 Minuten, einfache Schritte"),
+        ("Normal", "bis 40 Minuten"),
+        ("Koche gern", "bis 60 Minuten, auch mal etwas Neues"),
+        ("Profi", "aufwendig ist kein Problem"),
+    ]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                storeSection
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Wochenbudget")
+                            Spacer()
+                            Text(budget == 0 ? "egal" : "\(Int(budget)) €").font(.title3.bold().monospacedDigit()).foregroundStyle(OursPage.recipes.color)
+                                .contentTransition(.numericText())
+                        }
+                        Slider(value: $budget, in: 0...200, step: 5) { Text("Budget") } minimumValueLabel: { Text("0 €").font(.caption) } maximumValueLabel: { Text("200 €").font(.caption) }
+                    }
+                } footer: { Text("Für alle Einkäufe der Woche. 0 € = Budget egal.") }
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Wie faul bist du?")
+                            Spacer()
+                            Text(Self.lazyText[Int(lazy)].0).bold().foregroundStyle(OursPage.recipes.color)
+                        }
+                        Slider(value: $lazy, in: 0...4, step: 1) { Text("Aufwand") } minimumValueLabel: { Text("😴") } maximumValueLabel: { Text("👨‍🍳") }
+                        Text(Self.lazyText[Int(lazy)].1).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Section("Mahlzeiten") {
+                    Stepper("Für \(persons) \(persons == 1 ? "Person" : "Personen")", value: $persons, in: 1...8)
+                    Toggle("Abendessen", isOn: .constant(true)).disabled(true)
+                    Toggle("Mittagessen", isOn: $lunch)
+                    Toggle("Frühstück", isOn: $breakfast)
+                    Picker("Ernährung", selection: $diet) {
+                        Text("Alles").tag("alles"); Text("Vegetarisch").tag("vegetarisch"); Text("Vegan").tag("vegan"); Text("Wenig Fleisch").tag("wenig Fleisch")
+                    }
+                }
+                Section {
+                    Toggle("Meine Rezepte mit einbeziehen", isOn: $useOwn)
+                    TextField("Mag ich nicht / Allergien, z. B. Pilze, Nüsse", text: $avoid)
+                    TextField("Habe ich schon zu Hause, z. B. Reis, Nudeln, Eier", text: $pantry)
+                } footer: { Text("Claude plant so, dass sich Zutaten über die Woche verteilen – z. B. ein Becher Sahne für zwei Gerichte – und kaum etwas übrig bleibt.") }
+            }
+            .navigationTitle("Woche planen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Planen") { start() }.bold() }
+            }
+            .sensoryFeedback(.selection, trigger: Int(budget / 5))
+            .sensoryFeedback(.selection, trigger: Int(lazy))
+        }
+    }
+
+    @ViewBuilder private var storeSection: some View {
+        Section {
+            switch near.state {
+            case "locating": HStack { ProgressView(); Text("Suche Supermärkte in der Nähe …").foregroundStyle(.secondary) }
+            case "done" where !near.names.isEmpty:
+                ForEach(near.names, id: \.0) { n, d in storeRow(n, dist: d) }
+            default:
+                Button { near.find() } label: { Label("Supermärkte in der Nähe finden", systemImage: "location.fill") }
+                if near.state == "denied" { Text("Ohne Standort: wähle unten deine Läden.").font(.caption).foregroundStyle(.secondary) }
+            }
+            if near.state != "done" || near.names.isEmpty {
+                ForEach(NearbyStores.common, id: \.self) { n in storeRow(n, dist: nil) }
+            }
+        } header: { Text("Wo kaufst du ein?") } footer: { Text("Die Preise schätzt Claude für diese Läden – Discounter sind günstiger.") }
+    }
+
+    private func storeRow(_ n: String, dist: Int?) -> some View {
+        Button { toggle(n) } label: {
+            HStack {
+                Text(n).foregroundStyle(.primary)
+                if let dist { Text(dist < 1000 ? "\(dist) m" : String(format: "%.1f km", Double(dist) / 1000).replacingOccurrences(of: ".", with: ",")).font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                if stores.contains(n) { Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold) }
+            }
+        }
+    }
+
+    private func start() {
+        var slots = ["dinner"]; if lunch { slots.insert("lunch", at: 0) }; if breakfast { slots.insert("breakfast", at: 0) }
+        let o = MealPlanStore.Options(budget: budget, persons: persons, lazy: Int(lazy) + 1, slots: slots, stores: stores.sorted(), useOwn: useOwn,
+                                      diet: diet, avoid: avoid, pantry: pantry)
+        dismiss()
+        Task { await plan.generate(o) }
+    }
+}
+
+extension Money {
+    /// Euro-Betrag aus einer Kommazahl („12,50 €“)
+    static func euro(_ v: Double) -> String { text(Int((v * 100).rounded())) }
+}

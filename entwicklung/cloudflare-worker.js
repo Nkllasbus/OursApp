@@ -21,6 +21,7 @@
 // - mode "fin-sync": Kontostände und Umsätze abrufen (nur lesen)
 // - mode "fin-end": Verbindung zur Bank wieder trennen
 // - mode "fin-cat": Umsätze automatisch Kategorien zuordnen (Claude)
+// - mode "meal-plan": Wochenplan fürs Essen nach Budget, Läden und Aufwand, mit gemeinsamen Zutaten und Einkaufsliste (Claude)
 // - mode "recipe-look": Symbol je Arbeitsschritt (fry, boil, bake …) und ein Emoji fürs Gericht (Claude)
 // - mode "mail-sort": Mails den Mail-Gruppen der App zuordnen (Claude, nur Absender/Betreff/Vorschau, braucht Firebase-Login)
 // Jede fin-Anfrage braucht ein gültiges Firebase-Login (ID-Token), sonst wird sie abgelehnt.
@@ -133,6 +134,11 @@ export default {
     }
 
     if (!env.ANTHROPIC_API_KEY) return reply(500, { error: "Der API-Schlüssel fehlt in Cloudflare." });
+
+    if (body.mode === "meal-plan") {
+      try { return reply(200, await mealPlan(env.ANTHROPIC_API_KEY, body)); }
+      catch (e) { return reply(502, { error: e.message || "Der Wochenplan hat nicht geklappt." }); }
+    }
 
     if (body.mode === "recipe-look") {
       const title = String(body.title || "").slice(0, 120), steps = (Array.isArray(body.steps) ? body.steps : []).map(x => String(x).slice(0, 400)).slice(0, 40);
@@ -354,11 +360,11 @@ async function askClaude(key, video) {
 }
 
 /* ---------- Nährwerte ---------- */
-async function callClaude(key, system, content, schema) {
+async function callClaude(key, system, content, schema, maxTokens = 8000) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2026-10-21", "anthropic-beta": "server-side-fallback-2026-07-01" },
-    body: JSON.stringify({ model: MODEL, max_tokens: 8000, fallbacks: "default",
+    body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, fallbacks: "default",
       output_config: { effort: "low", format: { type: "json_schema", schema } }, system, messages: [{ role: "user", content }] }),
   });
   const data = await r.json();
@@ -721,6 +727,41 @@ Lieber "Sonstiges" als eine falsche Kategorie.`;
     return { cats: items.map((_, i) => (list[i] && list[i].cat) || "Sonstiges"), sure: items.map((_, i) => !!(list[i] && list[i].sure)) };
   }
   throw fail(400, "Unbekannte Anfrage.");
+}
+
+/* ---------- Wochenplan fürs Essen (Claude) ---------- */
+// Plant 7 Tage passend zu Budget, Läden und Aufwand – mit möglichst vielen gemeinsamen Zutaten, damit nichts übrig bleibt.
+async function mealPlan(key, b) {
+  const slots = (Array.isArray(b.slots) ? b.slots : ["dinner"]).filter(s => ["breakfast", "lunch", "dinner"].includes(s));
+  const days = (Array.isArray(b.days) ? b.days : []).map(String).slice(0, 7);
+  const persons = Math.max(1, Math.min(8, +b.persons || 2)), lazy = Math.max(1, Math.min(5, +b.lazy || 2)), budget = Math.max(0, Math.min(500, +b.budget || 0));
+  const stores = (Array.isArray(b.stores) ? b.stores : []).map(x => String(x).slice(0, 40)).slice(0, 8);
+  const own = (Array.isArray(b.own) ? b.own : []).slice(0, 40).map(r => ({ id: String(r.id || "").slice(0, 40), t: String(r.title || "").slice(0, 100), i: (Array.isArray(r.ingredients) ? r.ingredients : []).map(x => String(x).slice(0, 80)).slice(0, 15) }));
+  const maxMin = [15, 25, 40, 60, 120][lazy - 1];
+  const sections = ["Obst & Gemüse", "Kühlregal", "Fleisch & Fisch", "Brot & Backwaren", "Vorrat", "Gewürze & Öl", "Tiefkühl", "Getränke", "Sonstiges"];
+  const meal = { type: "object", additionalProperties: false, required: ["slot", "title", "rid", "emoji", "minutes", "cost", "ingredients", "steps", "reuse"], properties: {
+    slot: { type: "string", enum: slots }, title: { type: "string" }, rid: { type: "string" }, emoji: { type: "string" }, minutes: { type: "integer" }, cost: { type: "number" },
+    ingredients: { type: "array", items: { type: "string" } }, steps: { type: "array", items: { type: "string" } }, reuse: { type: "string" } } };
+  const schema = { type: "object", additionalProperties: false, required: ["days", "shopping", "total", "shared", "tip"], properties: {
+    days: { type: "array", items: { type: "object", additionalProperties: false, required: ["meals"], properties: { meals: { type: "array", items: meal } } } },
+    shopping: { type: "array", items: { type: "object", additionalProperties: false, required: ["item", "amount", "section", "price", "store", "uses"], properties: {
+      item: { type: "string" }, amount: { type: "string" }, section: { type: "string", enum: sections }, price: { type: "number" }, store: { type: "string" }, uses: { type: "integer" } } } },
+    total: { type: "number" }, shared: { type: "array", items: { type: "string" } }, tip: { type: "string" } } };
+  const system = `Du planst eine Essenswoche für einen Haushalt in Deutschland. Antworte auf Deutsch.
+Regeln:
+- Genau ${days.length || 7} Tage, je Tag diese Mahlzeiten: ${slots.join(", ")}. Mengen für ${persons} Person(en).
+- Aufwand: höchstens ${maxMin} Minuten pro Gericht${lazy <= 2 ? ", wenig Abwasch, gern One-Pot/Blech, Reste vom Vortag sind erlaubt" : ""}.
+- ${budget > 0 ? `Die ganze Einkaufsliste muss zusammen höchstens ${budget} € kosten.` : "Budget egal, aber nicht verschwenderisch."} Preise realistisch für ${stores.length ? stores.join(", ") : "einen normalen Supermarkt"} (Discounter günstiger).
+- SEHR WICHTIG – ressourcenschonend: Wähle Gerichte, die sich Zutaten teilen (z. B. ein Becher Sahne für zwei Gerichte, Paprika in drei Gerichten, Reis doppelt kochen und am nächsten Tag als Bratreis). Angebrochene Packungen sollen aufgebraucht werden. In "reuse" kurz schreiben, was das Gericht mit anderen teilt oder weiterverwendet.
+- ${b.diet && b.diet !== "alles" ? "Ernährung: " + String(b.diet).slice(0, 30) + "." : "Abwechslungsreich."} ${b.avoid ? "Vermeide: " + String(b.avoid).slice(0, 200) + "." : ""}
+- Schon zu Hause (nicht einkaufen): Salz, Pfeffer, Öl${b.pantry ? ", " + String(b.pantry).slice(0, 200) : ""}.
+- ${own.length ? "Eigene Rezepte (id: Titel – Zutaten). Nutze passende davon (etwa ein Drittel bis die Hälfte), dann rid = genau diese id und ingredients/steps leer lassen:\n" + own.map(r => `${r.id}: ${r.t} – ${r.i.join(", ")}`).join("\n") : "Keine eigenen Rezepte: rid immer leer."}
+- Neue Gerichte: rid = "", ingredients mit Mengen, steps kurz (höchstens 6 Schritte).
+- emoji: ein passendes Essens-Emoji. cost: Kosten des Gerichts in Euro für alle Personen.
+- shopping: zusammengefasste Einkaufsliste mit üblichen Packungsgrößen, Preis je Position, Laden aus der Liste, uses = in wie vielen Gerichten verwendet. total = Summe der Einkaufsliste.
+- shared: 3–8 kurze Einträge wie "Sahne in 2 Gerichten". tip: ein kurzer Satz zur Vorbereitung (z. B. Meal-Prep am Sonntag).`;
+  const out = await callClaude(key, system, `Tage: ${days.join(", ")}`, schema, 16000);
+  return out;
 }
 
 /* ---------- Mails in Gruppen sortieren (Claude) ---------- */
