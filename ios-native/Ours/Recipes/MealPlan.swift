@@ -56,6 +56,10 @@ final class MealPlanStore {
     var budget: Double = 0
     var generating = false
     var error: String?
+    /// Ladebildschirm beim Planen: sichtbar, bis man „Plan ansehen“ tippt
+    var progressVisible = false
+    var finished = false
+    var lastOptions: Options?
     @ObservationIgnored private var handle: (DatabaseReference, UInt)?
 
     init(recipes: RecipeStore) { self.recipes = recipes }
@@ -131,7 +135,7 @@ final class MealPlanStore {
 
     func generate(_ o: Options) async {
         guard let ref else { return }
-        generating = true; error = nil
+        generating = true; error = nil; finished = false; progressVisible = true; lastOptions = o
         defer { generating = false }
         let own: [[String: Any]] = o.useOwn ? recipes.list.prefix(40).map { ["id": $0.id, "title": $0.title, "ingredients": Array($0.ingredients.prefix(15))] } : []
         let body: [String: Any] = ["mode": "meal-plan", "budget": o.budget, "persons": o.persons, "lazy": o.lazy, "slots": o.slots, "stores": o.stores,
@@ -159,6 +163,7 @@ final class MealPlanStore {
             }
             ref.put(["days": daysOut, "shop": shopOut, "total": DB.num(d["total"]), "shared": Gym.stringList(d["shared"]), "tip": d["tip"] as? String ?? "",
                      "settings": ["budget": o.budget, "persons": o.persons, "lazy": o.lazy, "stores": o.stores], "at": DB.nowMs])
+            finished = true
         } catch {
             self.error = error.localizedDescription.contains("Unbekannte") ? "Der Helfer in Cloudflare ist noch nicht aktualisiert (Wochenplan fehlt)." : error.localizedDescription
         }
@@ -260,7 +265,7 @@ struct WeekPlanView: View {
         .confirmationDialog("Ganze Woche leeren?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Leeren", role: .destructive) { p.clearWeek() }
         }
-        .alert("Wochenplan", isPresented: Binding(get: { p.error != nil }, set: { if !$0 { p.error = nil } })) { Button("OK") {} } message: { Text(p.error ?? "") }
+        .fullScreenCover(isPresented: Binding(get: { p.progressVisible }, set: { p.progressVisible = $0 })) { PlanProgressView(plan: p) }
     }
 
     private func weekHeader(_ p: MealPlanStore) -> some View {
@@ -665,4 +670,138 @@ struct PlanWizard: View {
 extension Money {
     /// Euro-Betrag aus einer Kommazahl („12,50 €“)
     static func euro(_ v: Double) -> String { text(Int((v * 100).rounded())) }
+}
+
+
+// MARK: - Ladebildschirm beim Planen
+
+struct PlanProgressView: View {
+    let plan: MealPlanStore
+    @State private var step = 0
+    @State private var started = Date()
+
+    private struct Stage { let icon: String; let title: String; let detail: String; let after: Double }
+
+    /// Schritte mit Zeitpunkt (Sekunden); der letzte wartet auf die Antwort
+    private var stages: [Stage] {
+        let o = plan.lastOptions
+        let shops = (o?.stores ?? []).prefix(3).joined(separator: ", ")
+        let own = (o?.useOwn ?? false) ? plan.recipes.list.count : 0
+        let lazy = ["sehr schnelle", "schnelle", "alltagstaugliche", "liebevolle", "aufwendige"][max(0, min(4, (o?.lazy ?? 2) - 1))]
+        return [
+            Stage(icon: "cart.fill", title: "Einkauf vorbereiten", detail: shops.isEmpty ? "Budget und Vorlieben prüfen" : "Preise bei \(shops) im Blick", after: 0),
+            Stage(icon: "book.closed.fill", title: own > 0 ? "Deine Rezepte durchsehen" : "Ideen sammeln", detail: own > 0 ? "\(own) Rezepte aus deiner Sammlung" : "Gerichte, die zu dir passen", after: 4),
+            Stage(icon: "magnifyingglass", title: "Passende Gerichte finden", detail: "\(lazy.prefix(1).uppercased() + lazy.dropFirst()) Gerichte für \(o?.persons ?? 2) \((o?.persons ?? 2) == 1 ? "Person" : "Personen")", after: 12),
+            Stage(icon: "arrow.3.trianglepath", title: "Zutaten clever teilen", detail: "Damit angebrochene Packungen aufgebraucht werden", after: 26),
+            Stage(icon: "calendar", title: "Auf die Woche verteilen", detail: "Schnelles an vollen Tagen, Reste am nächsten Tag", after: 40),
+            Stage(icon: "eurosign.circle.fill", title: (o?.budget ?? 0) > 0 ? "Budget einhalten" : "Kosten schätzen", detail: (o?.budget ?? 0) > 0 ? "Höchstens \(Int(o?.budget ?? 0)) € für die Woche" : "Realistische Preise für deine Läden", after: 55),
+            Stage(icon: "list.bullet.clipboard.fill", title: "Einkaufsliste schreiben", detail: "Nach Abteilungen sortiert", after: 70),
+        ]
+    }
+
+    var body: some View {
+        let st = stages
+        VStack(spacing: 0) {
+            Spacer(minLength: 20)
+            ZStack {
+                Circle().fill(OursPage.recipes.color.opacity(0.12)).frame(width: 120, height: 120)
+                if plan.finished {
+                    Image(systemName: "checkmark").font(.system(size: 50, weight: .bold)).foregroundStyle(OursPage.recipes.color)
+                        .transition(.scale.combined(with: .opacity))
+                } else if plan.error != nil {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 46)).foregroundStyle(.orange)
+                } else {
+                    Text(["🥕", "🍅", "🧅", "🥦", "🍝", "🍳", "🥘"][step % 7]).font(.system(size: 54))
+                        .id(step).transition(.scale.combined(with: .opacity))
+                }
+            }
+            .padding(.bottom, 18)
+            Text(plan.finished ? "Dein Wochenplan ist fertig" : plan.error != nil ? "Das hat nicht geklappt" : "Ich plane deine Woche …")
+                .font(.title2.bold())
+            Text(plan.finished ? summary : plan.error ?? "Das dauert etwa eine Minute.")
+                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 30).padding(.top, 4)
+
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(Array(st.enumerated()), id: \.offset) { i, s in
+                    ProgressStageRow(icon: s.icon, title: s.title, detail: s.detail,
+                                     state: plan.finished || i < step ? 2 : (i == step && plan.error == nil ? 1 : 0))
+                }
+            }
+            .padding(20)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .padding(.horizontal, 20).padding(.top, 24)
+            Spacer()
+            if plan.finished {
+                Button { plan.progressVisible = false } label: {
+                    Text("Plan ansehen").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15)
+                        .foregroundStyle(.white).background(OursPage.recipes.color.gradient, in: Capsule())
+                }
+                .padding(.horizontal, 24).padding(.bottom, 20)
+            } else if plan.error != nil {
+                HStack(spacing: 12) {
+                    Button("Schließen") { plan.progressVisible = false; plan.error = nil }
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+                    if let o = plan.lastOptions {
+                        Button("Nochmal versuchen") { step = 0; started = Date(); Task { await plan.generate(o) } }
+                            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
+                    }
+                }
+                .padding(.bottom, 20)
+            } else {
+                Text("Du kannst die App solange offen lassen.").font(.caption).foregroundStyle(.tertiary).padding(.bottom, 20)
+            }
+        }
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: step)
+        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: plan.finished)
+        .sensoryFeedback(.selection, trigger: step)
+        .sensoryFeedback(.success, trigger: plan.finished) { _, n in n }
+        .sensoryFeedback(.error, trigger: plan.error != nil) { _, n in n }
+        // Schritte nach Zeit weiterschalten; der letzte bleibt, bis die Antwort da ist
+        .task {
+            started = Date()
+            while !Task.isCancelled && !plan.finished && plan.error == nil {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                let t = Date().timeIntervalSince(started)
+                let target = (st.lastIndex { $0.after <= t } ?? 0)
+                if target > step && step < st.count - 1 { step = min(target, st.count - 1) }
+            }
+            // Antwort früher da: restliche Schritte zügig abhaken
+            while plan.finished && step < st.count {
+                try? await Task.sleep(nanoseconds: 280_000_000)
+                step += 1
+            }
+        }
+        .interactiveDismissDisabled(plan.generating)
+    }
+
+    private var summary: String {
+        let n = plan.meals.values.reduce(0) { $0 + $1.count }
+        var t = "\(n) Gerichte geplant"
+        if plan.total > 0 { t += " · ca. \(Money.euro(plan.total))" }
+        if !plan.shared.isEmpty { t += " · \(plan.shared.count)× Zutaten geteilt" }
+        return t
+    }
+}
+
+struct ProgressStageRow: View {
+    let icon: String, title: String, detail: String
+    let state: Int   // 0 offen, 1 läuft, 2 fertig
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                Circle().fill(state == 2 ? OursPage.recipes.color : state == 1 ? OursPage.recipes.color.opacity(0.15) : Color(.systemGray6))
+                    .frame(width: 34, height: 34)
+                if state == 2 { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white) }
+                else if state == 1 { ProgressView().controlSize(.small) }
+                else { Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(.systemGray2)) }
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.subheadline.weight(state == 1 ? .semibold : .regular)).foregroundStyle(state == 0 ? Color.secondary : Color.primary)
+                if state == 1 { Text(detail).font(.caption).foregroundStyle(.secondary).transition(.opacity) }
+            }
+            Spacer()
+        }
+    }
 }
