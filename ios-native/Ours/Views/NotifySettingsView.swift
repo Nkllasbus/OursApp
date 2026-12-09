@@ -1,4 +1,5 @@
 import SwiftUI
+import FirebaseAuth
 import UserNotifications
 
 /// Du → Mitteilungen
@@ -72,6 +73,8 @@ struct NotifySettingsView: View {
                 Text("Nur wenn für die Mahlzeit noch nichts eingetragen ist.")
             }
 
+            BankPushSection()
+
             Section {
                 Toggle(isOn: $budget) { label("Budget-Warnungen", "eurosign", OursPage.budget.color) }
             } footer: {
@@ -139,4 +142,74 @@ struct NotifySettingsView: View {
 
 extension Notification.Name {
     static let oursNotifyChanged = Notification.Name("oursNotifyChanged")
+}
+
+
+/// Umsätze als Mitteilung, auch wenn Ours zu ist: der Helfer ruft die Bank um 7, 14, 18 und 0 Uhr ab
+/// und schickt jede Abrechnung als Web-Mitteilung an die Ours-Webapp auf dem Home-Bildschirm
+/// (eine kostenlose App ohne Apple-Entwicklerkonto kann keine Mitteilungen von einem Server empfangen).
+struct BankPushSection: View {
+    @State private var devices: Int?
+    @State private var banks = 0
+    @State private var txOn = true
+    @State private var busy = false
+    @State private var msg: String?
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { txOn }, set: { v in txOn = v; Task { await call(["tx": v]) } })) {
+                Label {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Jede Abrechnung melden")
+                        Text("Abruf um 7, 14, 18 und 0 Uhr").font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "creditcard.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 29, height: 29).background(OursPage.budget.color, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+            }
+            if let devices {
+                LabeledContent("Empfangsgeräte", value: devices == 0 ? "keins" : "\(devices)")
+                LabeledContent("Bankverbindungen", value: banks == 0 ? "noch keine" : "\(banks)")
+            }
+            if devices == 0 {
+                Link(destination: URL(string: "https://nkllasbus.github.io/OursApp/home.html")!) {
+                    Label("Empfang einrichten (einmalig)", systemImage: "plus.app")
+                }
+            } else if devices != nil {
+                Button("Test-Mitteilung über den Helfer") { Task { await test() } }.disabled(busy)
+            }
+            if let msg { Text(msg).font(.footnote).foregroundStyle(.secondary) }
+        } header: {
+            Text("Umsätze – auch wenn die App zu ist")
+        } footer: {
+            Text(devices == 0
+                 ? "So geht's: Link oben in Safari öffnen → Teilen → „Zum Home-Bildschirm“ → die Ours-Webapp vom Home-Bildschirm starten, anmelden und unter Einstellungen → Mitteilungen erlauben. Danach einmal hier im Budget „Aktualisieren“ tippen, damit sich der Helfer die Bank merkt."
+                 : banks == 0 ? "Tippe einmal im Budget auf „Aktualisieren“, damit sich der Helfer deine Bankverbindung merkt."
+                 : "Der Helfer schaut viermal am Tag bei deiner Bank nach (mehr erlauben Banken ohne dich nicht) und meldet jede neue Abbuchung mit Kategorie und Rest-Budget.")
+        }
+        .task { await call([:]) }
+    }
+
+    private func token() async -> String? { try? await Auth.auth().currentUser?.getIDToken() }
+
+    private func call(_ cats: [String: Bool]) async {
+        guard let t = await token() else { return }
+        busy = true; defer { busy = false }
+        do {
+            let d = try await Helper.post(["mode": "push-cats", "token": t, "cats": cats])
+            devices = Int(DB.num(d["devices"])); banks = Int(DB.num(d["banks"]))
+            txOn = (DB.dict(d["cats"])["tx"] as? Bool) ?? true
+            msg = nil
+        } catch {
+            msg = error.localizedDescription.contains("Unbekannte") ? "Bitte zuerst den neuen Helfer-Code in Cloudflare einfügen." : error.localizedDescription
+        }
+    }
+
+    private func test() async {
+        guard let t = await token() else { return }
+        busy = true; defer { busy = false }
+        do { _ = try await Helper.post(["mode": "push-test", "token": t]); msg = "Gesendet – sie sollte gleich kommen." }
+        catch { msg = error.localizedDescription }
+    }
 }

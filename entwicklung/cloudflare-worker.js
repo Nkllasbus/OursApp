@@ -39,6 +39,8 @@
 // - mode "cal-token": geheimen Abo-Schlüssel für den Apple-Kalender holen (reset: neu erzeugen)
 // - mode "cal-publish": aktuelle Termine für die Abos hinterlegen (gemeinsamer Kalender + eigene Bereiche)
 // - GET /cal/<schlüssel>/<kalender>.ics: Kalender-Abo (eine Farbe pro Abo, je Terminart ein eigenes)
+// - mode "push-cats": einzelne Mitteilungsarten an/aus und Stand abfragen (Geräte, Bankverbindungen)
+// Neue Umsätze: der Helfer ruft die Bank um 7, 14, 18 und 0 Uhr ab und meldet jede Abrechnung einzeln.
 // - mode "push-budget": Stand der Budgets (Zeitraum, Budgets, Ausgaben, Händler→Kategorie); meldet 80 % / 100 % je einmal
 // Braucht einen KV-Speicher mit der Bindung PUSH und einen Cron-Trigger (z. B. alle 15 Minuten).
 // Die Schlüssel für Web Push erzeugt der Helfer selbst und legt sie nur im KV-Speicher ab.
@@ -882,6 +884,11 @@ async function pushApi(env, body) {
     if (body.cats && typeof body.cats === "object") rec.cats = Object.fromEntries(Object.entries(body.cats).slice(0, 20).map(([k, v]) => [clip(k, 20), !!v]));
     await kv.put(key, JSON.stringify(rec)); return { ok: true, devices: rec.subs.length };
   }
+  if (mode === "push-cats") {   // einzelne Arten an/aus (aus der App), ohne die übrigen zu überschreiben
+    Object.entries(body.cats || {}).slice(0, 20).forEach(([k, v]) => { rec.cats = rec.cats || {}; rec.cats[clip(k, 20)] = !!v; });
+    await kv.put(key, JSON.stringify(rec));
+    return { ok: true, devices: rec.subs.length, cats: rec.cats, banks: Object.keys(rec.bank || {}).length };
+  }
   if (mode === "push-plan") {
     const kind = clip(body.kind || "all", 20), now = Date.now();
     const list = (Array.isArray(body.items) ? body.items : []).filter(x => x && x.at > now && x.at < now + 15 * 864e5).slice(0, 80)
@@ -931,10 +938,19 @@ async function rememberBank(env, uid, session, accs, out) {
   await env.PUSH.put("u:" + uid, JSON.stringify(rec));
 }
 const eurFmt = c => new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", signDisplay: "always" }).format(c / 100);
+// Feste Abrufzeiten (deutsche Zeit): 7, 14, 18 und 0 Uhr – Banken erlauben ohne dich höchstens 4 Abrufe am Tag
+const BANK_SLOTS = [0, 7, 14, 18];
+function lastBankSlot(now) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(now)).filter(x => x.type !== "literal").map(x => [x.type, +x.value]));
+  const slot = BANK_SLOTS.filter(h => h <= p.hour).pop() ?? 0;
+  return now - (((p.hour - slot) * 60 + p.minute) * 60 + p.second) * 1000;
+}
 async function pollBank(env, rec) {
   let changed = false;
+  const slotTs = lastBankSlot(Date.now());
   for (const [session, b] of Object.entries(rec.bank || {})) {
-    if (Date.now() - (b.polled || 0) < 6 * 3600e3) continue;   // höchstens 4× am Tag
+    if ((b.polled || 0) >= slotTs - 60e3) continue;   // in diesem Zeitfenster schon abgerufen
     b.polled = Date.now(); changed = true;
     const from = new Date(Date.now() - 4 * 864e5).toISOString().slice(0, 10), seen = new Set(b.seen || []), fresh = [];
     try {
@@ -947,9 +963,18 @@ async function pollBank(env, rec) {
     b.seen = [...seen].slice(-600);
     if (!fresh.length) continue;
     if (budgetAdd(rec, fresh)) await budgetCheck(env, rec);
-    const msgs = fresh.length <= 3 ? fresh.map(x => ({ t: `${x.amount < 0 ? "💳" : "💰"} ${eurFmt(x.amount)} · ${x.name || "Umsatz"}`, b: x.text || (x.amount < 0 ? "Abbuchung" : "Gutschrift"), u: "budget.html" }))
-      : [{ t: `💳 ${fresh.length} neue Umsätze`, b: fresh.slice(0, 3).map(x => `${x.name || "Umsatz"} ${eurFmt(x.amount)}`).join(" · ") + " …", u: "budget.html" }];
-    if (rec.cats && rec.cats.tx === true) for (const m of msgs) await sendTo(env, rec, m);
+    // jede einzelne Abrechnung als eigene Mitteilung (bei sehr vielen: die ersten 12 einzeln, der Rest zusammengefasst)
+    const bud = rec.bud || {}, catOf = x => (bud.map || {})[nameKey(x.name)] || (bud.map || {})[nameKey(x.text)];
+    const one = x => {
+      const c = x.amount < 0 ? catOf(x) : null, lim = c && bud.budgets ? bud.budgets[c] : 0, left = lim ? lim - ((bud.spent || {})[c] || 0) : null;
+      const info = [c, left != null ? (left >= 0 ? `noch ${eurPlain(left)} im Budget` : `${eurPlain(-left)} über Budget`) : null].filter(Boolean).join(" · ");
+      return { t: `${x.amount < 0 ? "💳" : "💰"} ${eurFmt(x.amount)} · ${x.name || "Umsatz"}`, b: info || x.text || (x.amount < 0 ? "Abbuchung" : "Gutschrift"),
+               u: "budget.html", id: "tx_" + txKey(x).replace(/[^\w-]/g, "").slice(0, 60) };
+    };
+    const sorted = fresh.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const msgs = sorted.slice(0, 12).map(one);
+    if (sorted.length > 12) msgs.push({ t: `💳 ${sorted.length - 12} weitere Umsätze`, b: sorted.slice(12, 16).map(x => `${x.name || "Umsatz"} ${eurFmt(x.amount)}`).join(" · ") + " …", u: "budget.html" });
+    if (!rec.cats || rec.cats.tx !== false) for (const m of msgs) await sendTo(env, rec, m);
   }
   return changed;
 }
@@ -985,7 +1010,7 @@ async function pushCron(env) {
     const page = await kv.list({ prefix: "u:", cursor }); cursor = page.list_complete ? null : page.cursor;
     for (const k of page.keys) {
       const rec = await kv.get(k.name, "json"); if (!rec) continue; let changed = false;
-      if (rec.cats && (rec.cats.tx === true || (rec.bud && rec.cats.budget !== false)) && rec.bank && rec.subs && rec.subs.length) { try { if (await pollBank(env, rec)) changed = true; } catch {} }
+      if ((!rec.cats || rec.cats.tx !== false || (rec.bud && rec.cats.budget !== false)) && rec.bank && rec.subs && rec.subs.length) { try { if (await pollBank(env, rec)) changed = true; } catch {} }
       for (const kind of Object.keys(rec.rem || {})) {
         const due = rec.rem[kind].filter(x => x.at <= now), rest = rec.rem[kind].filter(x => x.at > now);
         if (!due.length) continue; changed = true; rec.rem[kind] = rest;
