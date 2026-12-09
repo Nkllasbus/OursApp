@@ -14,6 +14,9 @@ struct RecipesView: View {
     @State private var open: Recipe?
     @State private var creating = false
     @AppStorage("recipes.tab") private var tab = "list"
+    @State private var base: RecipeBase?
+    @State private var haveMode = false
+    @State private var editPantry = false
     private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
@@ -49,6 +52,8 @@ struct RecipesView: View {
                             }
                             .padding(.horizontal, 16)
                         }
+                        filterRow
+                        if haveMode { pantryBar }
                         let list = filtered
                         if list.isEmpty {
                             ContentUnavailableView(query.isEmpty ? "Noch keine Rezepte" : "Nichts gefunden", systemImage: "fork.knife",
@@ -57,7 +62,7 @@ struct RecipesView: View {
                         }
                         LazyVGrid(columns: cols, spacing: 14) {
                             ForEach(list) { r in
-                                Button { open = r } label: { RecipeCard(store: store, recipe: r) }
+                                Button { open = r } label: { RecipeCard(store: store, recipe: r, missing: haveMode ? PantryMatch.missing(r, store.pantry) : nil) }
                                     .buttonStyle(PressStyle())
                             }
                         }
@@ -97,10 +102,57 @@ struct RecipesView: View {
 
     private var filtered: [Recipe] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        return store.list.filter { r in
-            (cat == nil || r.category == cat) &&
+        let list = store.list.filter { r in
+            (cat == nil || r.category == cat) && (base == nil || base!.matches(r)) &&
             (q.isEmpty || r.title.lowercased().contains(q) || r.ingredients.contains { $0.lowercased().contains(q) })
         }
+        guard haveMode else { return list }
+        // mit dem Vorrat: am wenigsten fehlende Zutaten zuerst
+        return list.map { ($0, PantryMatch.missing($0, store.pantry).count) }.sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0.title < $1.0.title }.map(\.0)
+    }
+
+    /// zweite Reihe: Grundlage (Nudeln, Reis …) und „Was ich habe“
+    private var filterRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Button { withAnimation(.snappy) { if store.pantry.isEmpty && !haveMode { editPantry = true }; haveMode.toggle() } } label: {
+                    Label("Was ich habe", systemImage: "basket.fill").font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .foregroundStyle(haveMode ? Color.white : Color(hex: 0x3F9467))
+                        .background(haveMode ? AnyShapeStyle(Color(hex: 0x3F9467)) : AnyShapeStyle(Color(hex: 0x3F9467).opacity(0.12)), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                ForEach(RecipeBase.allCases) { b in
+                    Button { withAnimation(.snappy) { base = base == b ? nil : b } } label: {
+                        Text(b.label).font(.subheadline)
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .foregroundStyle(base == b ? Color.white : Color.primary)
+                            .background(base == b ? OursPage.recipes.color.opacity(0.85) : Color(.tertiarySystemFill), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .sensoryFeedback(.selection, trigger: base)
+        .sensoryFeedback(.selection, trigger: haveMode)
+        .sheet(isPresented: $editPantry) { PantrySheet(store: store) }
+    }
+
+    private var pantryBar: some View {
+        Button { editPantry = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "basket").foregroundStyle(Color(hex: 0x3F9467))
+                Text(store.pantry.isEmpty ? "Tippe hier und trag ein, was du zu Hause hast" : store.pantry.joined(separator: ", "))
+                    .font(.subheadline).foregroundStyle(store.pantry.isEmpty ? .secondary : .primary).lineLimit(2).multilineTextAlignment(.leading)
+                Spacer()
+                Text("Bearbeiten").font(.subheadline.weight(.semibold)).foregroundStyle(OursPage.recipes.color)
+            }
+            .padding(12)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
     }
 
     private var tabPicker: some View {
@@ -127,6 +179,7 @@ struct RecipesView: View {
 struct RecipeCard: View {
     let store: RecipeStore
     let recipe: Recipe
+    var missing: [String]? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -146,6 +199,14 @@ struct RecipeCard: View {
                     if let c = RecipeCat.of(recipe.category) { Text(c.one).font(.caption).foregroundStyle(.secondary) }
                     Spacer(minLength: 0)
                     if let s = recipe.stars { Text(String(repeating: "★", count: s)).font(.caption2).foregroundStyle(.orange) }
+                }
+                if let missing {
+                    if missing.isEmpty {
+                        Label("Alles da", systemImage: "checkmark.circle.fill").font(.caption2.weight(.semibold)).foregroundStyle(Color(hex: 0x3F9467))
+                    } else {
+                        Text("Fehlt: " + missing.prefix(3).joined(separator: ", ") + (missing.count > 3 ? " +\(missing.count - 3)" : ""))
+                            .font(.caption2).foregroundStyle(missing.count <= 2 ? Color(hex: 0xC98B4E) : .secondary).lineLimit(2)
+                    }
                 }
             }
             .padding(10)

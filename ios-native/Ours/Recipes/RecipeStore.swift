@@ -93,6 +93,18 @@ final class RecipeStore {
                 self.loaded = true
             }
         }, withCancel: { [weak self] _ in Task { @MainActor in self?.loaded = true } })
+        // Vorrat („Was ich zu Hause habe“), gemeinsam für alle in der Sammlung
+        db.child("spaces/\(sid)/pantry").observe(.value) { [weak self] snap in
+            let v = Gym.stringList(snap.value)
+            Task { @MainActor in self?.pantry = v }
+        }
+    }
+
+    var pantry: [String] = []
+    func setPantry(_ list: [String]) {
+        let clean = Array(Set(list.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })).sorted { $0.localizedCompare($1) == .orderedAscending }
+        pantry = clean
+        if let sid { db.child("spaces/\(sid)/pantry").put(clean.isEmpty ? nil : clean) }
     }
 
     func createSpace() async throws {
