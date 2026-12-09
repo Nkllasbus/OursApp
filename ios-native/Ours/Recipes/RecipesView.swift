@@ -169,9 +169,39 @@ struct RecipeDetailView: View {
 
     var body: some View {
         if let r = store.recipes[id] {
-            let shown = servings ?? r.servings
-            let f = Double(shown) / Double(max(1, r.servings))
-            List {
+            detail(r)
+        } else {
+            ContentUnavailableView("Rezept nicht gefunden", systemImage: "fork.knife")
+        }
+    }
+
+    private func detail(_ r: Recipe) -> some View {
+        let shown = servings ?? r.servings
+        return List {
+            headerSection(r)
+            ingredientSection(r, shown: shown)
+            nutritionSection(r, shown: shown)
+            stepSection(r)
+            deleteSection
+        }
+            .navigationTitle(r.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Fertig") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) { Button("Bearbeiten") { edit = true } }
+            }
+            .sheet(isPresented: $edit) { RecipeEditView(store: store, recipe: r) }
+            .confirmationDialog("Rezept löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Löschen", role: .destructive) { store.delete(r); dismiss() }
+            }
+            .sensoryFeedback(.selection, trigger: servings)
+            .tint(OursPage.recipes.color)
+            .task(id: r.ingredients) { if r.nutMissing > 0 { store.estimate(id) } }
+            .task(id: r.steps) { store.ensureLook(r) }
+            .sensoryFeedback(.selection, trigger: doneSteps)
+    }
+
+    @ViewBuilder private func headerSection(_ r: Recipe) -> some View {
                 Section {
                     ZStack {
                         Color(hex: 0xF5E9DA)
@@ -201,6 +231,10 @@ struct RecipeDetailView: View {
                     }
                     .padding(.vertical, 4)
                 }
+    }
+
+    @ViewBuilder private func ingredientSection(_ r: Recipe, shown: Int) -> some View {
+        let f = Double(shown) / Double(max(1, r.servings))
                 Section {
                     HStack {
                         Text("Portionen")
@@ -232,6 +266,9 @@ struct RecipeDetailView: View {
                 } footer: {
                     if servings != nil && servings != r.servings { Text("Mengen für \(shown) statt \(r.servings) Portionen umgerechnet.") }
                 }
+    }
+
+    @ViewBuilder private func nutritionSection(_ r: Recipe, shown: Int) -> some View {
                 if let n = r.nut, n["kcal"] > 0 {
                     Section {
                         HStack(alignment: .firstTextBaseline) {
@@ -247,6 +284,9 @@ struct RecipeDetailView: View {
                 } else if r.nutMissing > 0 {
                     Section("Nährwerte") { HStack { ProgressView(); Text("Nährwerte werden geschätzt …").foregroundStyle(.secondary) } }
                 }
+    }
+
+    @ViewBuilder private func stepSection(_ r: Recipe) -> some View {
                 Section {
                     ForEach(Array(r.steps.enumerated()), id: \.offset) { i, step in
                         Button {
@@ -266,28 +306,12 @@ struct RecipeDetailView: View {
                 } footer: {
                     if !r.steps.isEmpty { Text("Tippe einen Schritt an, wenn er erledigt ist.") }
                 }
+    }
+
+    @ViewBuilder private var deleteSection: some View {
                 Section {
                     Button("Rezept löschen", role: .destructive) { confirmDelete = true }.frame(maxWidth: .infinity)
                 }
-            }
-            .navigationTitle(r.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Fertig") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) { Button("Bearbeiten") { edit = true } }
-            }
-            .sheet(isPresented: $edit) { RecipeEditView(store: store, recipe: r) }
-            .confirmationDialog("Rezept löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Löschen", role: .destructive) { store.delete(r); dismiss() }
-            }
-            .sensoryFeedback(.selection, trigger: servings)
-            .tint(OursPage.recipes.color)
-            .task(id: r.ingredients) { if r.nutMissing > 0 { store.estimate(id) } }
-            .task(id: r.steps) { store.ensureLook(r) }
-            .sensoryFeedback(.selection, trigger: doneSteps)
-        } else {
-            ContentUnavailableView("Rezept nicht gefunden", systemImage: "fork.knife")
-        }
     }
 
     private func macro(_ l: String, _ v: Double) -> some View {
