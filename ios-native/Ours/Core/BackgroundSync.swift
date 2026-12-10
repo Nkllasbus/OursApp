@@ -65,7 +65,7 @@ enum BackgroundSync {
     }
 
     /// neue Mails im Eingang als Mitteilung von Ours (ohne Webapp)
-    static func checkMail() async {
+    @MainActor static func checkMail() async {
         guard Notifier.flag("notify.mail", true) else { return }
         let d = UserDefaults.standard
         for a in Gmail.accounts {
