@@ -19,6 +19,8 @@ struct NotifySettingsView: View {
     @AppStorage("notify.cal") private var cal = true
     @AppStorage("notify.rest") private var rest = true
     @AppStorage("notify.budget") private var budget = true
+    @AppStorage("notify.mail") private var mailOn = true
+    @AppStorage("notify.tx") private var txOn = true
     @State private var pending = 0
     @State private var sent = false
 
@@ -71,6 +73,13 @@ struct NotifySettingsView: View {
                 }
             } footer: {
                 Text("Nur wenn für die Mahlzeit noch nichts eingetragen ist.")
+            }
+
+            Section {
+                Toggle(isOn: $mailOn) { label("Neue Mails", "envelope.fill", Color(hex: 0x2F72C4)) }
+                Toggle(isOn: $txOn) { label("Neue Umsätze", "creditcard.fill", OursPage.budget.color) }
+            } header: { Text("Im Hintergrund") } footer: {
+                Text("Ours schaut im Hintergrund nach neuen Mails und Umsätzen und meldet sie – ganz ohne Webapp. Wann genau, entscheidet iOS (meist alle 15 Minuten bis wenige Stunden, häufiger, wenn du Ours oft nutzt). Damit das klappt: Einstellungen → Allgemein → Hintergrundaktualisierung für Ours an lassen. Sofort und zu festen Zeiten geht es erst mit einem Apple-Entwicklerkonto.")
             }
 
             BankPushSection()
@@ -181,7 +190,7 @@ struct BankPushSection: View {
             }
             if let msg { Text(msg).font(.footnote).foregroundStyle(.secondary) }
         } header: {
-            Text("Umsätze – auch wenn die App zu ist")
+            Text("Zusätzlich über die Webapp (optional)")
         } footer: {
             Text(devices == 0
                  ? "So geht's: Link oben in Safari öffnen → Teilen → „Zum Home-Bildschirm“ → die Ours-Webapp vom Home-Bildschirm starten, anmelden und unter Einstellungen → Mitteilungen erlauben. Danach einmal hier im Budget „Aktualisieren“ tippen, damit sich der Helfer die Bank merkt."
