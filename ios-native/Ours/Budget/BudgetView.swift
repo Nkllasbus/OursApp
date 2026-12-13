@@ -141,6 +141,7 @@ struct BudgetHomeView: View {
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)
             }
 
+            ReportCard(store: store)
             ForecastCard(store: store)
             InsightsCard(store: store, openTx: $openTx)
             UpcomingCard(store: store)
@@ -329,6 +330,7 @@ struct TxListView: View {
                         Text(a.balance.map { Money.text($0) } ?? "–").font(.title.bold())
                     }
                 }
+                AlarmRow(store: store, account: a)
             }
             Section {
                 Picker("Art", selection: $kind) { ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
@@ -364,6 +366,7 @@ struct TxListView: View {
         .refreshable { await store.refresh() }
         .navigationTitle(filter.account.flatMap { store.accounts[$0]?.name } ?? "Alle Umsätze")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { ExportMenu(store: store, list: l, title: filter.account.flatMap { store.accounts[$0]?.name } ?? "Alle Umsätze") } }
         .sheet(item: $openTx) { t in TxSheet(store: store, tx: t) }
     }
 }

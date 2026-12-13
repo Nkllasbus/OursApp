@@ -21,6 +21,7 @@
 // - mode "fin-sync": Kontostände und Umsätze abrufen (nur lesen)
 // - mode "fin-end": Verbindung zur Bank wieder trennen
 // - mode "fin-cat": Umsätze automatisch Kategorien zuordnen (Claude)
+// - mode "fin-switch": Wechsel-Check – günstigere Tarife für einen Vertrag (Claude mit Websuche)
 // - mode "meal-swap": ein Gericht im Wochenplan neu würfeln (passt zur Woche, Einkaufsliste wird angepasst)
 // - mode "meal-plan": Wochenplan fürs Essen nach Budget, Läden und Aufwand, mit gemeinsamen Zutaten und Einkaufsliste (Claude);
 //   danach sucht Claude die aktuellen Preise im Internet (Websuche) und korrigiert die Einkaufsliste (livePrices: false schaltet das ab)
@@ -150,6 +151,11 @@ export default {
     }
 
     if (!env.ANTHROPIC_API_KEY) return reply(500, { error: "Der API-Schlüssel fehlt in Cloudflare." });
+
+    if (body.mode === "fin-switch") {
+      try { return reply(200, await finSwitch(env.ANTHROPIC_API_KEY, body)); }
+      catch (e) { return reply(502, { error: e.message || "Der Wechsel-Check hat nicht geklappt." }); }
+    }
 
     if (body.mode === "meal-swap") {
       try { return reply(200, await mealSwap(env.ANTHROPIC_API_KEY, body)); }
@@ -789,6 +795,42 @@ Regeln:
     try { await livePrices(key, out, stores); } catch (e) { out.priceNote = "Aktuelle Preise konnten nicht abgerufen werden – geschätzt."; }
   }
   return out;
+}
+
+// Claude mit Websuche: gibt den Text der Antwort zurück (läuft so lange, bis die Suche fertig ist)
+async function claudeWeb(key, system, content, maxUses = 8) {
+  const tools = [
+    { type: "web_search_20260318", name: "web_search", max_uses: maxUses, user_location: { type: "approximate", country: "DE", timezone: "Europe/Berlin" } },
+    { type: "web_fetch_20260318", name: "web_fetch", max_uses: maxUses },
+  ];
+  const messages = [{ role: "user", content }];
+  let data, container = null;
+  for (let round = 0; round < 6; round++) {
+    const req = { model: MODEL, max_tokens: 16000, fallbacks: "default", output_config: { effort: "low" }, system, messages, tools };
+    if (container) req.container = container;
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+      headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2026-10-21", "anthropic-beta": "server-side-fallback-2026-07-01" },
+      body: JSON.stringify(req) });
+    data = await r.json();
+    if (!r.ok) throw new Error(data?.error?.message || "Internetsuche fehlgeschlagen");
+    if (data.container && data.container.id) container = data.container.id;
+    if (data.stop_reason !== "pause_turn") break;
+    messages.push({ role: "assistant", content: data.content });   // Suche läuft noch: unverändert weiterschicken
+  }
+  if (data.stop_reason === "refusal") throw new Error("abgelehnt");
+  return (data.content || []).filter(b => b.type === "text").map(b => b.text).join("\n").slice(0, 20000);
+}
+
+// Wechsel-Check wie bei Finanzguru: günstigere Tarife für einen Vertrag
+async function finSwitch(key, b) {
+  const name = String(b.name || "").slice(0, 80), cat = String(b.cat || "").slice(0, 40), amt = (Math.abs(+b.amount || 0) / 100).toFixed(2);
+  const found = await claudeWeb(key, `Du hilfst beim Sparen bei Verträgen in Deutschland (Strom, Gas, Handy, Internet, Versicherungen, Streaming, Fitnessstudio …). Suche aktuelle, seriöse Angebote, die günstiger sind als der bestehende Vertrag und vergleichbare Leistung bieten (Vergleichsportale wie Check24/Verivox oder direkt die Anbieter). Nenne Anbieter, Tarif, Preis, Ersparnis, Haken (Laufzeit, Neukundenbonus) und Link. Ist der Vertrag schon günstig oder unklar, worum es geht, sag das ehrlich.`,
+    `Vertrag: ${name} (Kategorie ${cat}), ${amt} € ${String(b.rhythm || "").slice(0, 30)}. Hinweise aus der Abbuchung: ${String(b.info || "").slice(0, 400)}`, 6);
+  const schema = { type: "object", additionalProperties: false, required: ["summary", "offers"], properties: { summary: { type: "string" }, offers: { type: "array", items: {
+    type: "object", additionalProperties: false, required: ["provider", "tariff", "price", "saving", "note", "url"], properties: {
+      provider: { type: "string" }, tariff: { type: "string" }, price: { type: "string" }, saving: { type: "string" }, note: { type: "string" }, url: { type: "string" } } } } } };
+  return await callClaude(key, "Fasse die Recherche als Liste zusammen: höchstens 5 Angebote, günstigstes zuerst. price z. B. '9,99 € / Monat', saving z. B. 'spart ca. 60 € im Jahr', note = Haken in einem Satz. summary = ein bis zwei Sätze Fazit auf Deutsch.",
+    found, schema, 4000);
 }
 
 // Aktuelle Preise: Claude sucht im Internet (Websites der Läden, Prospekte, Preisvergleiche) und korrigiert die Einkaufsliste

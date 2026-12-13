@@ -102,6 +102,7 @@ final class BudgetStore {
         adj = Dictionary(uniqueKeysWithValues: DB.dict(v["adj"]).compactMap { k, x in BudgetAdjustment.parse(k, x).map { (k, $0) } })
         let meta = DB.dict(v["meta"])
         salaryManual = Int(DB.num(meta["salaryAmt"]))
+        alarms = DB.dict(meta["alarm"]).mapValues { Int(DB.num($0)) }
         periodDay = min(28, max(1, Int(DB.num(meta["periodDay"])) == 0 ? 1 : Int(DB.num(meta["periodDay"]))))
         periodSince = meta["periodSince"] as? String
         // vor dieser Version umgestellt: ersten Zeitraum ab dem 1. des Monats rechnen
@@ -624,6 +625,21 @@ final class BudgetStore {
         if let i = goals.firstIndex(where: { $0.id == g.id }) { goals[i] = g } else { goals.append(g) }
     }
     func deleteGoal(_ g: SavingGoal) { fin.child("goals/\(g.id)").drop(); goals.removeAll { $0.id == g.id } }
+
+    // MARK: Kontowecker (fin.meta.alarm/<konto> = Cent)
+
+    var alarms: [String: Int] = [:]
+    func setAlarm(_ a: BankAccount, _ cents: Int?) {
+        alarms[a.id] = cents
+        fin.child("meta/alarm/\(a.id)").put(cents)
+    }
+    /// Konten unter ihrer Grenze
+    func alarmHits() -> [(BankAccount, Int)] {
+        accounts.values.compactMap { a in
+            guard let lim = alarms[a.id], let b = a.balance, b < lim else { return nil }
+            return (a, lim)
+        }
+    }
 
     // MARK: Kündigung merken
 

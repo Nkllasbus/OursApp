@@ -63,6 +63,7 @@ enum BackgroundSync {
         }
         store.checkBudgetAlerts()
         store.notifyInsights()
+        store.notifyReportAndAlarms()
     }
 
     /// neue Mails im Eingang als Mitteilung von Ours (ohne Webapp)

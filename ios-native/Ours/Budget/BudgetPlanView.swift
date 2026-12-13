@@ -387,6 +387,7 @@ struct ContractsView: View {
                         .buttonStyle(.bordered).buttonBorderShape(.capsule)
                 }
             }
+            ReservesCard(store: store)
             if list.isEmpty { Text("Noch keine wiederkehrenden Abbuchungen erkannt.").foregroundStyle(.secondary) }
             ForEach(list) { c in
                 Button { open = c } label: {
@@ -447,7 +448,8 @@ struct ContractSheet: View {
                         Label(store.cancelled(contract) == nil ? "Kündigen" : "Gekündigt am \(Gym.date(store.cancelled(contract)!).formatted(.dateTime.day().month().year()))",
                               systemImage: "scissors")
                     }
-                } footer: { Text("Ours schreibt dir das Kündigungsschreiben – zum Teilen, Ausdrucken oder per E-Mail.") }
+                    NavigationLink { SwitchCheckView(store: store, contract: contract) } label: { Label("Günstiger möglich? Wechsel-Check", systemImage: "arrow.triangle.swap") }
+                } footer: { Text("Ours schreibt dir das Kündigungsschreiben – zum Teilen, Ausdrucken oder per E-Mail. Der Wechsel-Check sucht aktuelle Tarife im Internet.") }
                 Section {
                     Button("Ist kein Vertrag – entfernen", role: .destructive) { store.hideContract(contract); dismiss() }
                 }
