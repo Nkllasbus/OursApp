@@ -214,6 +214,20 @@ header{border-bottom:0!important}
 .chart-card .sec-head .chip{padding:3px 9px;font-size:.76rem}
 .plan-add .add{flex:1;min-width:150px}
 /* Finanzguru-Aufbau: Übersicht aus Karten */
+.acc-grp{display:flex;flex-direction:column;gap:8px}
+.acc-gh{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 4px}
+.acc-gh h2{margin:0;font-size:1.15rem;font-weight:700}
+.acc-gh b{font-size:.95rem;font-variant-numeric:tabular-nums}
+.acc-list{background:var(--surface);border-radius:14px;overflow:hidden;box-shadow:0 1px 2px var(--shadow)}
+.acc-row{position:relative;display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:11px 14px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.acc-row+.acc-row::before{content:"";position:absolute;left:60px;right:0;top:0;border-top:.5px solid var(--line)}
+.acc-row:active{background:var(--surface2)}
+.acc-row .m{flex:1;min-width:0;display:flex;flex-direction:column}
+.acc-row .m b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-row .m small{font-size:.76rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-row .v{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.acc-row .chev{font-style:normal;color:var(--muted);font-size:1.1rem}
+.acc-row.add{justify-content:center;color:var(--accent);font-weight:600}
 .acc-scroll{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px 4px;scrollbar-width:none}
 .acc-scroll::-webkit-scrollbar{display:none}
 .acc-card{flex:0 0 auto;width:158px;scroll-snap-align:start;border:1px solid var(--line);background:var(--surface2);border-radius:14px;padding:11px 12px;display:flex;flex-direction:column;gap:6px;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
@@ -1959,6 +1973,20 @@ function bankLogo(a){
   return `<i class="blogo" style="background:${PALETTE[Math.abs(h)%PALETTE.length]}">${letter}<img alt="" loading="lazy" referrerpolicy="no-referrer" src="https://www.${d}/apple-touch-icon.png" data-next="https://www.google.com/s2/favicons?domain=${d}&sz=128" onerror="logoErr(this)"></i>`;
 }
 
+/* ---------- Kontoarten: tägliche Konten und Sparkonten (Feld atype, sonst geraten) ---------- */
+const ATYPES={giro:["Girokonto",false],wallet:["Wallet",false],credit:["Kreditkarte",false],cash:["Bargeld",false],tagesgeld:["Tagesgeld",true],spar:["Sparkonto",true],depot:["Depot",true]};
+function atypeOf(a){
+  if(a.atype&&ATYPES[a.atype]) return a.atype;
+  if(a.kind==="depot") return "depot"; if(a.kind==="cash") return "cash";
+  const n=`${a.name||""} ${a.product||""}`, all=`${n} ${a.bank||""}`;
+  if(/depot|wertpapier|etf|aktien/i.test(n)) return "depot";
+  if(/tagesgeld|extra.?konto|zinskonto|geldmarkt/i.test(n)) return "tagesgeld";
+  if(/\bspar(konto|buch|plan|card)?\b|sparen|festgeld|vermögenswirksam|bauspar/i.test(n)) return "spar";
+  if(/paypal|wallet|amazon pay|klarna/i.test(all)) return "wallet";
+  if(/kredit|credit|visa|master|\bcard\b|karte|amex|american express/i.test(n)) return "credit";
+  return "giro";
+}
+
 /* ---------- Anzeige: Konten ---------- */
 function render(){
   const accs=Object.entries(fin.accounts||{}).map(([id,a])=>({id,...a})), total=accs.reduce((a,x)=>a+(x.balance||0),0);
@@ -1969,10 +1997,12 @@ function render(){
     const sessions=Object.keys(fin.eb||{}).length, last=Math.max(0,...accs.map(a=>a.syncAt||0));
     h+=`<div class="hero"><div class="hero-row"><span class="lbl">Gesamtsaldo</span>${sessions?`<button class="sync${syncing?" spin":""}" type="button" id="syncBtn"${syncing?" disabled":""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18 3v4h-4M6 21v-4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${syncing?"Lädt …":ago(last)}</button>`:""}</div>
       <span class="total num" style="color:${total>=0?"var(--ink)":"var(--minus)"}">${money(total)}</span>
-      <div class="acc-scroll">${accs.sort((a,b)=>(b.balance||0)-(a.balance||0)).map(a=>{
-        return `<button type="button" class="acc-card" data-acc="${esc(a.id)}"><span class="t">${bankLogo(a)}<span><b>${esc(a.name)}</b><small>${esc(a.bank||(a.kind==="depot"?"Depot":a.src==="csv"?"CSV-Import":"Manuell"))}</small></span></span>
-          <span class="v" style="color:${(a.balance||0)<0?"var(--minus)":"var(--ink)"}">${a.balance!=null?money(a.balance):"–"}</span></button>`; }).join("")}
-        <button type="button" class="acc-card add" data-fab="bank">+ Konto</button></div></div>`;
+    </div>`;
+      const grp=(title,list)=>{ if(!list.length) return ""; const sum=list.reduce((x,a)=>x+(a.balance||0),0);
+        return `<div class="acc-grp"><div class="acc-gh"><h2>${title}</h2><b class="num" style="color:${sum<0?"var(--minus)":"var(--ink)"}">${money(sum)}</b></div><div class="acc-list">${list.sort((a,b)=>(b.balance||0)-(a.balance||0)).map(a=>{ const t=atypeOf(a);
+          return `<button type="button" class="acc-row" data-acc="${esc(a.id)}">${bankLogo(a)}<span class="m"><b>${esc(a.name)}</b><small>${esc([a.bank,ATYPES[t][0],a.iban?maskIban(a.iban):""].filter(Boolean).join(" · "))}</small></span><span class="v" style="color:${(a.balance||0)<0?"var(--minus)":"var(--ink)"}">${a.balance!=null?money(a.balance):"–"}</span><i class="chev">›</i></button>`; }).join("")}</div></div>`; };
+      h+=grp("Tägliche Konten",accs.filter(a=>!ATYPES[atypeOf(a)][1]))+grp("Sparkonten",accs.filter(a=>ATYPES[atypeOf(a)][1]));
+      h+=`<div class="acc-list"><button type="button" class="acc-row add" data-fab="bank">+ Konto hinzufügen</button></div>`;
   } else {
     h+=`<div class="hero"><span class="lbl">Deine Konten</span><p class="hint" style="font-size:.9rem;color:var(--ink)">Verbinde dein Bankkonto oder leg ein Konto manuell an.</p>
       <div class="fchips"><button class="btn primary" type="button" data-fab="bank">🏦 Konto verbinden</button><button class="btn" type="button" data-fab="manualacc">✏️ Manuell anlegen</button></div>
@@ -1989,7 +2019,8 @@ function accSheet(id){
     <div class="kv"><span>Herkunft</span><b>${a.src==="eb"?`Bank verbunden (${esc(a.bank||"")})`:a.src==="csv"?"CSV-Import":"Manuell"}</b>${a.iban?`<span>IBAN</span><b>${esc(maskIban(a.iban))}</b>`:""}<span>Umsätze</span><b>${n}</b>${a.syncAt?`<span>Aktualisiert</span><b>${ago(a.syncAt)}</b>`:""}${s&&s.validUntil?`<span>Freigabe bis</span><b>${new Date(s.validUntil).toLocaleDateString("de-DE")}</b>`:""}</div>
     <div class="field"><span class="flabel">Name</span><input type="text" id="accName" maxlength="40" value="${esc(a.name)}"></div>
     ${a.src!=="eb"?`<div class="field"><span class="flabel">Kontostand</span><label class="amount"><input id="accBal" inputmode="decimal" value="${a.balance!=null?(a.balance/100).toFixed(2).replace(".",","):""}" placeholder="0,00"><span>€</span></label></div>
-      <div class="field"><span class="flabel">Art</span><div class="chips">${[["bank","Konto"],["depot","Depot"],["cash","Bargeld"]].map(([k,l])=>`<button type="button" class="chip" data-akind="${k}" aria-pressed="${(a.kind||"bank")===k}">${l}</button>`).join("")}</div></div>`:""}
+`:""}
+    <div class="field"><span class="flabel">Kontoart</span><div class="chips">${Object.entries(ATYPES).map(([k,[l]])=>`<button type="button" class="chip" data-atype="${k}" aria-pressed="${atypeOf(a)===k}">${l}</button>`).join("")}</div><p class="note">Tägliche Konten: Girokonto, Wallet, Kreditkarte, Bargeld. Sparkonten: Tagesgeld, Sparkonto, Depot.</p></div>
     <div class="sheet-actions"><button class="del" type="button" id="accDel">${a.src==="eb"?"Verbindung trennen":"Konto löschen"}</button><div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="accSave">Speichern</button></div></div>`);
 }
 function manualAccSheet(){
@@ -2123,7 +2154,7 @@ $("#sheetModal").addEventListener("click",e=>{
   const b=t.closest("[data-bank]"); if(b) return startBank(b.dataset.bank);
   const f=t.closest("[data-fab]"); if(f&&f.dataset.fab==="manualacc") return manualAccSheet();
   if(t.closest("#pickSave")) return savePicked();
-  if(t.closest("#accSave")){ const id=sheetCtx.id, a=fin.accounts[id], upd={name:($("#accName").value||"").trim()||a.name}; const bi=$("#accBal"); if(bi&&bi.value.trim()){ const b=parseSigned(bi.value); if(b!=null){ upd.balance=b; upd.syncAt=Date.now(); } } if(sheetCtx.kind) upd.kind=sheetCtx.kind;
+  if(t.closest("#accSave")){ const id=sheetCtx.id, a=fin.accounts[id], upd={name:($("#accName").value||"").trim()||a.name}; const bi=$("#accBal"); if(bi&&bi.value.trim()){ const b=parseSigned(bi.value); if(b!=null){ upd.balance=b; upd.syncAt=Date.now(); } } if(sheetCtx.atype){ upd.atype=sheetCtx.atype; if(a.src!=="eb") upd.kind=sheetCtx.atype==="depot"?"depot":sheetCtx.atype==="cash"?"cash":"bank"; }
     Object.assign(a,upd); finRef("accounts/"+id).update(upd).catch(showErr);
     closeSheet(); render(); return; }
   const del=t.closest("#accDel"); if(del){ if(del.dataset.sure!=="1"){ del.dataset.sure="1"; del.textContent=fin.accounts[sheetCtx.id].src==="eb"?"Wirklich trennen? Umsätze bleiben gespeichert.":"Wirklich löschen? Auch die Umsätze."; del.classList.add("sure"); return; }
@@ -2132,7 +2163,7 @@ $("#sheetModal").addEventListener("click",e=>{
       const na={...a,src:"csv",session:null,ebUid:null}; fin.accounts[id]=na; finRef("accounts/"+id).set(na).catch(showErr); }
     else { delete fin.accounts[id]; const upd={["accounts/"+id]:null}; Object.entries(fin.tx).forEach(([k,x])=>{ if(x&&x.acc===id){ delete fin.tx[k]; upd["tx/"+k]=null; } }); finRef().update(upd).catch(showErr); }
     closeSheet(); render(); return; }
-  const ak=t.closest("[data-akind]"); if(ak){ sheetCtx.kind=ak.dataset.akind; document.querySelectorAll("[data-akind]").forEach(x=>x.setAttribute("aria-pressed",x===ak)); return; }
+  const at=t.closest("[data-atype]"); if(at){ sheetCtx.atype=at.dataset.atype; document.querySelectorAll("[data-atype]").forEach(x=>x.setAttribute("aria-pressed",x===at)); return; }
   const nk=t.closest("[data-nakind]"); if(nk){ sheetCtx.kind=nk.dataset.nakind; document.querySelectorAll("[data-nakind]").forEach(x=>x.setAttribute("aria-pressed",x===nk)); return; }
   if(t.closest("#naSave")){ const n=($("#naName").value||"").trim(); if(!n){ say("Gib dem Konto einen Namen."); return; } const id=("man_"+Date.now().toString(36)); const a={name:n,src:"manual",kind:sheetCtx.kind,balance:parseSigned($("#naBal").value)||0,syncAt:Date.now()};
     fin.accounts[id]=a; finRef("accounts/"+id).set(a).catch(showErr); closeSheet(); render(); return; }
