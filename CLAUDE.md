@@ -11,6 +11,15 @@ Ours ist eine private Web-App für ein Paar bzw. eine WG (Niklas, GitHub `Nkllas
 - Niklas möchte Schritt-für-Schritt-Anleitungen: immer nur den nächsten Schritt geben, wenn er „gib mir den nächsten Schritt“ sagt.
 - Design: konsequent Apple-Stil (iOS 26: helle Systemfarben, große Titel, Kapsel-Knöpfe, Segmented Controls, schwebende Glas-Leiste, Sheets von unten, Haptik). **Vorerst nur ein heller Modus** – den Dunkelmodus machen wir später wieder.
 
+## Arbeitsweise seit 14.12.2026: Die Webseite ist die App
+- Alles wird **auf der Webseite** gebaut. Die iPhone-App (Capacitor, `app/`) lädt die Webseite live – Änderungen sind nach ~1 Minute in der App, ohne neuen Build.
+- Niklas installiert die App mit Sideloadly aus dem Release `app-neueste` (`Ours.ipa`). Neu bauen nur bei Änderungen in `app/` (Plugins, Symbol, Info.plist) – **und nur, wenn Niklas es sagt** (ein Push in `app/` startet den Build).
+- Für den nächsten App-Build vorgemerkt: `entwicklung/app-naechster-build.patch` (`git apply`): heller Hintergrund, nur heller Modus, URL-Schema `ours://` + Plugin `@capacitor/app` für den Bank-Rückweg.
+- Seiten immer so bauen, dass sie in der App funktionieren: iPhone-Format, Safe Areas, kein Hover-only, `window.Capacitor` erkennen. Neue native Funktionen über Capacitor-Plugins (in `app/package.json` + Workflow).
+- Die Swift-App (`ios-native/`) ruht und wird nicht weiterentwickelt. Gleiche Bundle-ID `de.nkllasbus.ours` – die Capacitor-App ersetzt sie beim Installieren.
+- Bank-Rückweg in der App (braucht den vorgemerkten Build): Bank öffnet sich in Safari → `budget.html` leitet auf `ours://bank?code=…` → App (Plugin `@capacitor/app`, `appUrlOpen` in `auth.js`) öffnet `budget.html?code=…`.
+- Bank aktualisieren: `OursBank` in `auth.js` (beim Öffnen jeder Seite, auf der Budget-Seite jede Minute, bei „zu viele Abrufe“ 15 Min. Pause). Seiten können eigene Reiter unten haben: `window.OursTabs={items:[{id,label,ic}],current}` vor `Auth.start`, Ereignis `ours-tab`.
+
 ## Adressen
 - Webseite (GitHub Pages): https://nkllasbus.github.io/OursApp/ (Start: `home.html`)
 - Firebase Realtime Database, Projekt `oursapp-ff4cf` (europe-west1). Die Firebase-Konfiguration in den Seiten ist öffentlich und kein Geheimnis.
