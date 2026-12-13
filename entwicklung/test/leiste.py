@@ -47,7 +47,7 @@ try:
             check(f"{tag}: Pausen-Timer über der Leiste", rb and rb["y"] + rb["height"] <= bar["y"])
             pg.evaluate("stopRest()")
             pg.click("#pgBtn"); pg.click("#pgMenu [data-page=budget]"); pg.wait_for_url("**/budget.html"); pg.wait_for_timeout(800)
-            check(f"{tag}: Raster öffnet Budget", pg.is_visible("text=Übersicht"))
+            check(f"{tag}: Raster öffnet Budget", pg.is_visible("text=Deine Konten") or pg.is_visible("text=Gesamtsaldo"))
             pg.click("#oursTabs [data-tab=feed]"); pg.wait_for_url("**/feed.html"); pg.wait_for_timeout(800)
             check(f"{tag}: Feed-Tab aktiv", pg.get_attribute("#oursTabs [data-tab=feed]", "aria-current") == "page")
             pg.click("#oursTabs [data-tab=home]"); pg.wait_for_url("**/home.html"); pg.wait_for_timeout(800)
