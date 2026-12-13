@@ -297,6 +297,12 @@ header.brand .pf-btn{top:calc(50% - 27px + env(safe-area-inset-top,0px) / 2)}
   body.tabs-min:has(:is(.fab,.g-fab,.sp-fab):not([hidden])) .ours-tabs .ours-plus{opacity:0!important;pointer-events:none!important}
   body.tabs-min.ours-tabbed :is(.fab,.g-fab,.sp-fab){bottom:calc(var(--tab-gap) + (var(--tab-h) - 56px)/2)!important}
   body.tabs-min.ours-tabbed .fab-menu{bottom:calc(var(--tab-gap) + 72px)!important}
+  /* Seiten-eigene Leiste: 4 Reiter, in der Mitte „Seiten“ */
+  .ours-tabs.page-tabs{grid-template-columns:repeat(2,minmax(0,1fr)) 60px repeat(2,minmax(0,1fr))!important}
+  .ours-tabs .pg-center[aria-expanded="true"] .plus-c{transform:scale(.92)}
+  .ours-tabs .pg-center .plus-c svg{width:22px;height:22px}
+  .pg-quick{margin-bottom:6px}
+  .pg-quick .pg-ic svg{width:24px;height:24px;color:#fff}
   @keyframes tabMiniIn{from{transform:scale(.7);opacity:.4}to{transform:none;opacity:1}}
   .ours-sheet{bottom:calc(var(--tab-total) + 4px)!important;left:max(16px,env(safe-area-inset-left,0px))!important;right:max(16px,env(safe-area-inset-right,0px))!important;max-width:440px!important;
     max-height:calc(100dvh - var(--tab-total) - 80px)!important;border-radius:28px!important;background:rgba(255,255,255,.92)!important;-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);
@@ -810,6 +816,10 @@ window.OursPush=(function(){
     all:on=>svg(["4,4","13.5,4","4,13.5","13.5,13.5"].map(xy=>{ const [x,y]=xy.split(","); return `<rect x="${x}" y="${y}" width="6.5" height="6.5" rx="1.9"${on?' fill="currentColor"':""}/>`; }).join(""),on),
     chat:on=>svg(`<path d="M12 3.8c4.7 0 8.3 3.3 8.3 7.5s-3.6 7.5-8.3 7.5c-1 0-2-.15-2.9-.45L4.6 19.6l1.2-3.6a7.1 7.1 0 0 1-2.1-4.7c0-4.2 3.6-7.5 8.3-7.5z"${on?' fill="currentColor"':""}/>`,on),
     me:svg(`<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/>`,false),
+    overview:on=>svg(`<rect x="3.5" y="6" width="17" height="13" rx="3"${on?' fill="currentColor"':""}/><path d="M3.5 10h17"${on?' stroke="#fff"':""}/><path d="M15.5 14.5h2"${on?' stroke="#fff"':""}/>`,on),
+    contracts:on=>svg(`<path d="M7 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19V5a1.5 1.5 0 0 1 1-1.5z"${on?' fill="currentColor"':""}/><path d="M9 11h6M9 14.5h6M9 18h3.5"${on?' stroke="#fff"':""}/>`,on),
+    budgets:on=>svg(`<circle cx="12" cy="12" r="8.2"/><path d="M12 3.8V12h8.2A8.2 8.2 0 0 0 12 3.8z"${on?' fill="currentColor"':""}/>`,on),
+    analysis:on=>svg(`<path d="M4 20h16"/><rect x="5.5" y="11" width="3.2" height="6.5" rx="1"${on?' fill="currentColor"':""}/><rect x="10.4" y="6.5" width="3.2" height="11" rx="1"${on?' fill="currentColor"':""}/><rect x="15.3" y="9" width="3.2" height="8.5" rx="1"${on?' fill="currentColor"':""}/>`,on),
     feed:on=>svg(`<rect x="4" y="3.5" width="16" height="17" rx="3.4"${on?' fill="currentColor"':""}/><path d="M8 8.5h8M8 12h8M8 15.5h5"${on?' stroke="#fff"':""}/>`,on),
   };
   const PAGES = [
@@ -1074,7 +1084,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-13-234009";
+  const APP_VERSION="2026-12-13-234649";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -1123,19 +1133,26 @@ window.OursPush=(function(){
       document.body.classList.add("ours-tabbed");
       const tabOn=type==="home"?"home":type==="feed"?"feed":type==="chat"?"chat":"all";
       const cur=t=>t===tabOn?' aria-current="page"':"";
-      document.body.insertAdjacentHTML("beforeend",`<nav class="ours-tabs" id="oursTabs" aria-label="Navigation">
+      // Seiten können eigene Reiter haben (window.OursTabs = {items:[{id,label,ic}], current}); in der Mitte immer „Seiten“
+      const PT=window.OursTabs&&Array.isArray(window.OursTabs.items)&&window.OursTabs.items.length?window.OursTabs:null;
+      const ptab=(it,on)=>`<button type="button" class="ours-tab" data-ptab="${it.id}"${on?' aria-current="page"':""}>${(TAB_IC[it.ic]||TAB_IC.all)(on)}<span>${esc(it.label)}</span></button>`;
+      const pgCenter=`<button type="button" class="ours-tab ours-plus pg-center" id="pgBtn" data-tab="all" aria-haspopup="true" aria-expanded="false" aria-controls="pgMenu" aria-label="Seiten"><span class="plus-c" aria-hidden="true">${TAB_IC.all(true)}</span></button>`;
+      if(PT){ const cu=PT.current||PT.items[0].id, its=PT.items.slice(0,4);
+        document.body.insertAdjacentHTML("beforeend",`<nav class="ours-tabs page-tabs" id="oursTabs" aria-label="Navigation">${its.slice(0,2).map(it=>ptab(it,it.id===cu)).join("")}${pgCenter}${its.slice(2).map(it=>ptab(it,it.id===cu)).join("")}</nav>`); }
+      else document.body.insertAdjacentHTML("beforeend",`<nav class="ours-tabs" id="oursTabs" aria-label="Navigation">
           <a href="home.html" class="ours-tab" data-tab="home"${cur("home")}>${TAB_IC.home(tabOn==="home")}<span>Home</span></a>
           <a href="feed.html" class="ours-tab" data-tab="feed"${cur("feed")}>${TAB_IC.feed(tabOn==="feed")}<span>Feed</span></a>
           <button type="button" class="ours-tab ours-plus" id="newAllBtn" data-tab="new" aria-haspopup="true" aria-expanded="false" aria-controls="newMenu" aria-label="Neu erstellen"><span class="plus-c" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></button>
           <button type="button" class="ours-tab" id="pgBtn" data-tab="all"${cur("all")} aria-haspopup="true" aria-expanded="false" aria-controls="pgMenu">${TAB_IC.all(tabOn==="all")}<span>Seiten</span></button>
           <a href="chat.html?from=${type}" class="ours-tab" data-tab="chat"${cur("chat")}>${TAB_IC.chat(tabOn==="chat")}<span>Chats</span><span class="cb" id="oursChatN" hidden></span></a>
           <div class="ours-tab tab-me" id="tabMe" data-tab="me"><span class="tab-av" aria-hidden="true">${TAB_IC.me}</span><span>Du</span></div>
-        </nav>
-        <nav class="ours-sheet pg-menu" id="newMenu" hidden aria-label="Neu erstellen">
+        </nav>`);
+      document.body.insertAdjacentHTML("beforeend",`        <nav class="ours-sheet pg-menu" id="newMenu" hidden aria-label="Neu erstellen">
           <p class="sheet-t">Neu</p>
           <div class="pg-grid">${NEW.map(n=>`<a href="${n.href}" class="pg-tile" style="--c:${n.color}"><span class="pg-ic" aria-hidden="true">${n.ic}</span><b>${n.label}</b></a>`).join("")}</div>
         </nav>
         <nav class="ours-sheet pg-menu" id="pgMenu" hidden aria-label="Alle Seiten">
+          ${PT?`<div class="pg-grid pg-quick">${[["home.html","Home","home","#2f72c4"],["feed.html","Feed","feed","#c25a86"],["chat.html?from="+type,"Chats","chat","#3f9a5e"]].map(([h,l,ic,c])=>`<a href="${h}" class="pg-tile" style="--c:${c}"><span class="pg-ic" aria-hidden="true">${TAB_IC[ic](false)}</span><b>${l}</b></a>`).join("")}</div>`:""}
           <p class="sheet-t">Alle Seiten</p>
           <div class="pg-grid">
           ${GRID.map(p=>`<a href="${p.file}" class="pg-tile" data-page="${p.type}" style="--c:${p.color}"${p.type===type?' aria-current="page"':""}><span class="pg-ic" aria-hidden="true">${p.ic}</span><b>${p.label}</b></a>`).join("")}
@@ -1146,7 +1163,7 @@ window.OursPush=(function(){
       pgBtn.addEventListener("click",e=>{ e.stopPropagation(); if(window.Auth._closePf) window.Auth._closePf(); newToggle(false); pgToggle(pgMenu.hidden); });
       // „+“: alles neu anlegen, egal auf welcher Seite
       const newBtn=document.getElementById("newAllBtn"), newMenu=document.getElementById("newMenu");
-      newBtn.addEventListener("click",e=>{ e.stopPropagation(); if(window.Auth._closePf) window.Auth._closePf(); pgToggle(false); newToggle(newMenu.hidden); });
+      if(newBtn) newBtn.addEventListener("click",e=>{ e.stopPropagation(); if(window.Auth._closePf) window.Auth._closePf(); pgToggle(false); newToggle(newMenu.hidden); });
       document.addEventListener("click",e=>{ if(!newMenu.hidden && !newMenu.contains(e.target)) newToggle(false); });
       document.addEventListener("keydown",e=>{ if(e.key==="Escape") newToggle(false); });
       newMenu.addEventListener("click",e=>{ if(e.target.closest("a")) newToggle(false); });
@@ -1162,6 +1179,12 @@ window.OursPush=(function(){
       const placeHead=()=>{ const px=wrap?parseFloat(getComputedStyle(wrap).paddingLeft)||0:0; hd.style.setProperty("--hdr-x",Math.max(16,px)+"px"); };
       placeHead(); addEventListener("resize",placeHead);
       document.getElementById("oursTabs").addEventListener("click",e=>{ if(e.target.closest(".ours-tab")&&window.OursHaptic) OursHaptic(); });
+      // eigene Reiter der Seite: umschalten und der Seite Bescheid geben (Ereignis „ours-tab“, detail = id)
+      if(PT){ const nav=document.getElementById("oursTabs");
+        window.Auth.setTab=id=>{ nav.querySelectorAll("[data-ptab]").forEach(b=>{ const on=b.dataset.ptab===id, it=PT.items.find(x=>x.id===b.dataset.ptab);
+          if(on) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); b.querySelector("svg").outerHTML=(TAB_IC[it.ic]||TAB_IC.all)(on); b.classList.toggle("tab-mini",on); }); };
+        nav.addEventListener("click",e=>{ const b=e.target.closest("[data-ptab]"); if(!b||document.body.classList.contains("tabs-min")) return; pgToggle(false);
+          window.Auth.setTab(b.dataset.ptab); dispatchEvent(new CustomEvent("ours-tab",{detail:b.dataset.ptab})); }); }
       // Leiste schrumpft beim Runterscrollen, kommt beim Hochscrollen, oben am Anfang oder beim Antippen zurück
       (()=>{ const tabs=document.getElementById("oursTabs"), mini=tabs.querySelector('.ours-tab[aria-current="page"]')||pgBtn; mini.classList.add("tab-mini");
         const pos=new WeakMap(); let acc=0;
