@@ -2184,7 +2184,7 @@ function nextDate(r){ const t=new Date(); t.setHours(0,0,0,0);
 let rec={}, exp={}, customCats={};                    // gemeinsamer Bereich (manuelle Einträge)
 let fin={accounts:{},tx:{},rules:{},budgets:{},contracts:{},eb:{},meta:{},alias:{},aicat:{},goals:{},adj:{}};   // privat: users/<uid>/fin
 const now=new Date(); let vy=now.getFullYear(), vm=now.getMonth();
-let view="home"; try{ const v=localStorage.getItem("budget.view"); if(["home","tx","con","stats","plan"].includes(v)) view=v; }catch(e){}
+let view="home"; try{ const v=localStorage.getItem("budget.view"); if(["home","tx"].includes(v)) view=v; }catch(e){}
 let q="", txFilter="all";
 const catList=()=>[...CATS,...Object.values(customCats).filter(c=>!CATS.includes(c))];
 const catColor=c=>c==="Sonstiges"?"#94a3b8":(()=>{ const l=catList(); const i=l.indexOf(c); return PALETTE[(i<0?l.length:i)%PALETTE.length]; })();
@@ -2358,7 +2358,8 @@ function render(){
   const sc=$("#list"), top=sc.scrollTop, act=document.activeElement, keepQ=act&&act.id==="txQ";
   homeSummary();
   const head=t=>`<button type="button" class="txback" data-view="home">‹ Übersicht</button><h2 class="page-title">${t}</h2>`;
-  sc.innerHTML=view==="tx"?renderTx():view==="con"?head("Verträge")+renderCon():view==="stats"?head("Analyse")+renderStats():view==="plan"?head("Budgets")+renderPlan():renderHome();
+  if(view!=="tx") view="home";   // Budget wird neu aufgebaut: vorerst nur die Konten
+  sc.innerHTML=view==="tx"?renderTx():renderHome();
   if(keepQ){ const i=$("#txQ"); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } }
   sc.scrollTop=top;
 }
@@ -2403,44 +2404,6 @@ function renderHome(){
       <div class="fchips"><button class="btn primary" type="button" data-fab="bank">🏦 Konto verbinden</button><button class="btn" type="button" data-fab="csv">📄 CSV importieren</button></div>
       <div class="safe"><span>🔒</span><span>Deine Bank-Zugangsdaten gibst du nur auf der Seite deiner Bank ein. Ours bekommt nur Lesezugriff.</span></div></div>`;
   }
-  // 2. Monatsbericht (erste 10 Tage im Monat ganz oben), Hinweise, Prognose
-  const rep=reviewHtml(); if(now.getDate()<=10) h+=rep;
-  h+=alertsHtml();
-  h+=forecastHtml();
-  // 3. Ausgaben → Analyse
-  const tm=totals(now.getFullYear(),now.getMonth()), cats=Object.entries(tm.byCat).sort((a,b)=>(a[0]==="Sonstiges")-(b[0]==="Sonstiges")||b[1]-a[1]);
-  h+=`<button type="button" class="teaser" data-view="stats"><span class="th"><h2>Ausgaben</h2><span>Analyse ›</span></span>
-    ${cats.length?`<span class="tz">${donut(cats.map(([c,v])=>({l:c,v,c:catColor(c)})),tm.out,"Ausgaben nach Kategorie")}<span class="tl">${cats.slice(0,4).map(([c,v])=>`<span class="r"><i style="background:${catColor(c)}"></i><em>${esc(c)}</em><b>${money(v)}</b></span>`).join("")}</span></span>
-      <span class="sub">${MONTHS[now.getMonth()]}: <span style="color:var(--plus)">+${money(tm.inc)}</span> rein · −${money(tm.out)} raus</span>`
-      :`<span class="sub">Im ${MONTHS[now.getMonth()]} noch keine Ausgaben.</span>`}</button>`;
-  // 4. Verträge
-  const cons=contracts(), pm=cons.reduce((a,c)=>a+c.perMonth,0), up=upcoming(30).slice(0,3), news=cons.filter(c=>c.isNew&&c.auto).length, raises=cons.filter(c=>c.raise).length;
-  h+=`<button type="button" class="teaser" data-view="con"><span class="th"><h2>Verträge</h2><span>Alle ${cons.length||""} ›</span></span>
-    ${cons.length?`<span><span class="big">${money(pm)}</span> <span class="sub">pro Monat · ${money(pm*12)} im Jahr</span></span>
-      ${up.length?`<span class="tl">${up.map(c=>`<span class="r"><i style="background:${catColor(c.cat)}"></i><em>${esc(c.name)}</em><small>${esc(until(c.next))}</small><b>${money(c.avg)}</b></span>`).join("")}</span>`:""}
-      ${news||raises?`<span class="sub">${news?`🆕 ${news} neu erkannt`:""}${news&&raises?" · ":""}${raises?`📈 ${raises} teurer geworden`:""}</span>`:""}`
-      :`<span class="sub">${hasBank()?"Noch keine Verträge erkannt.":"Verbinde ein Konto – Ours erkennt Verträge automatisch."}</span>`}</button>`;
-  // 5. Budgets
-  { const si=salaryInfo(), ps=periodSpend(si.start,si.end), B=fin.budgets||{}, bc=Object.keys(B).filter(c=>B[c]>0);
-    const planned=bc.reduce((a,c)=>a+B[c],0), spent=bc.reduce((a,c)=>a+(ps.byCat[c]||0),0);
-    const top=bc.map(c=>[c,B[c],ps.byCat[c]||0]).sort((a,b)=>b[2]/b[1]-a[2]/a[1]).slice(0,3);
-    h+=`<button type="button" class="teaser" data-view="plan"><span class="th"><h2>Budgets</h2><span>${bc.length?"Alle ›":"Einrichten ›"}</span></span>
-      ${bc.length?`<span><span class="big" style="color:${planned-spent>=0?"var(--ink)":"var(--minus)"}">${money(planned-spent)}</span> <span class="sub">übrig von ${money(planned)} · noch ${si.daysLeft} ${si.daysLeft===1?"Tag":"Tage"}</span></span>
-        <span class="tl">${top.map(([c,b,v])=>{ const lv=budLevel(v,b); return `<span class="r"><em>${esc(c)}</em><b>${money(v)} <small>/ ${money(b)}</small></b></span><span class="bar"><span style="width:${Math.min(100,v/b*100)}%;background:${lv===2?"var(--minus)":lv===1?"#d98e30":catColor(c)}"></span></span>`; }).join("")}</span>`
-        :`<span class="sub">Teil dein Gehalt auf Kategorien auf – Ours zieht jede Abbuchung ab und warnt bei 80 % und 100 %.</span>`}</button>`; }
-  // 6. Sparziele, Rücklagen
-  h+=goalsHtml();
-  h+=reservesHtml(true);
-  // 7. Letzte Umsätze
-  const list=allTx().sort((a,b)=>b.date.localeCompare(a.date)||Math.abs(b.amount)-Math.abs(a.amount)).slice(0,6);
-  if(accs.length||list.length){
-    let lastD="", rows="";
-    list.forEach(t=>{ if(t.date!==lastD){ if(lastD) rows+="</ul>"; lastD=t.date; rows+=`<p class="txday">${esc(dayLabel(t.date))}</p><ul>`; } rows+=txRow(t); });
-    if(lastD) rows+="</ul>";
-    h+=`<div class="sec"><div class="sec-head"><h2>Letzte Umsätze</h2>${list.length?`<button class="note" type="button" data-alltx style="border:0;background:none;color:var(--accent);font-weight:600;cursor:pointer">Alle ›</button>`:""}</div>
-      ${rows||`<div class="empty">Noch keine Umsätze.</div>`}</div>`;
-  }
-  if(now.getDate()>10) h+=rep;
   return h;
 }
 /* ---------- Rücklagen: Geld für Verträge, die nur alle paar Monate kommen ---------- */
