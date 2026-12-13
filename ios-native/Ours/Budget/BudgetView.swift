@@ -1,12 +1,10 @@
 import SwiftUI
 import Charts
 
-/// Budget: Übersicht · Verträge · Budgets · Analyse
+/// Budget wie Finanzguru: eine Übersicht aus Karten, Antippen öffnet Verträge, Budgets, Analyse, Umsätze
 struct BudgetView: View {
     @Environment(Session.self) private var session
     @State private var store = BudgetStore()
-    enum Tab: String, CaseIterable { case home = "Übersicht", contracts = "Verträge", plan = "Budgets", stats = "Analyse" }
-    @State private var tab: Tab = Tab(rawValue: UserDefaults.standard.string(forKey: "budget.tab") ?? "") ?? .home
     @State private var openTx: Transaction?
     @State private var addExpense = false
     @State private var connectBank = false
@@ -16,22 +14,13 @@ struct BudgetView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                Picker("Ansicht", selection: $tab) {
-                    ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
                 if let m = store.message {
                     Text(m).font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !store.loaded {
                     ProgressView().padding(.top, 40)
                 } else {
-                    switch tab {
-                    case .home: BudgetHomeView(store: store, openTx: $openTx)
-                    case .contracts: ContractsView(store: store)
-                    case .plan: BudgetPlanView(store: store, openTx: $openTx)
-                    case .stats: BudgetStatsView(store: store, openTx: $openTx)
-                    }
+                    BudgetHomeView(store: store, openTx: $openTx)
                 }
             }
             .padding(.horizontal, 16)
@@ -47,11 +36,10 @@ struct BudgetView: View {
             for _ in 0..<20 where !store.loaded { try? await Task.sleep(nanoseconds: 250_000_000) }
             if !store.eb.isEmpty && DB.nowMs - store.lastSyncAt > 30 * 60_000 { await store.sync(manual: false) }
         }
-        .onChange(of: tab) { UserDefaults.standard.set(tab.rawValue, forKey: "budget.tab") }
         .onChange(of: store.rawTx.count) { store.checkBudgetAlerts() }
-        .sensoryFeedback(.selection, trigger: tab)
         .sheet(item: $openTx) { t in TxSheet(store: store, tx: t) }
         .navigationDestination(for: TxFilter.self) { f in TxListView(store: store, filter: f) }
+        .navigationDestination(for: BudgetRoute.self) { r in BudgetPage(store: store, route: r) }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -94,13 +82,35 @@ struct Card<Content: View>: View {
 
 // MARK: - Übersicht
 
+/// Unterseiten der Übersicht
+enum BudgetRoute: Hashable { case contracts, budgets, analysis }
+
+struct BudgetPage: View {
+    let store: BudgetStore
+    let route: BudgetRoute
+    @State private var openTx: Transaction?
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                switch route {
+                case .contracts: ContractsView(store: store)
+                case .budgets: BudgetPlanView(store: store, openTx: $openTx)
+                case .analysis: BudgetStatsView(store: store, openTx: $openTx)
+                }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 30)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle(route == .contracts ? "Verträge" : route == .budgets ? "Budgets" : "Analyse")
+        .sheet(item: $openTx) { t in TxSheet(store: store, tx: t) }
+    }
+}
+
 struct BudgetHomeView: View {
     let store: BudgetStore
     @Binding var openTx: Transaction?
 
     var body: some View {
-        let accs = store.sortedAccounts
-        let total = accs.reduce(0) { $0 + ($1.balance ?? 0) }
         VStack(spacing: 16) {
             ForEach(Array(store.eb.keys), id: \.self) { k in
                 if let vu = store.eb[k]?["validUntil"] as? String, let d = ISO8601DateFormatter().date(from: vu), d.timeIntervalSinceNow / 86400 < 14 {
@@ -109,51 +119,208 @@ struct BudgetHomeView: View {
                         .font(.subheadline).foregroundStyle(.orange)
                 }
             }
-            Card {
+            BalanceHeader(store: store)
+            ReportCard(store: store)
+            InsightsCard(store: store, openTx: $openTx)
+            ForecastCard(store: store)
+            SpendingTeaser(store: store)
+            ContractsTeaser(store: store)
+            BudgetsTeaser(store: store)
+            GoalsCard(store: store)
+            RecentTxCard(store: store, openTx: $openTx)
+        }
+    }
+}
+
+/// Gesamtsaldo und Konten zum Wischen
+struct BalanceHeader: View {
+    let store: BudgetStore
+    var body: some View {
+        let accs = store.sortedAccounts
+        let total = accs.reduce(0) { $0 + ($1.balance ?? 0) }
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text("GESAMT").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text("Gesamtsaldo").font(.subheadline).foregroundStyle(.secondary)
                     Spacer()
                     if store.syncing { ProgressView().controlSize(.small) }
-                    else if store.lastSyncAt > 0 {
-                        Text(ago(store.lastSyncAt)).font(.caption).foregroundStyle(.secondary)
-                    }
+                    else if store.lastSyncAt > 0 { Text(ago(store.lastSyncAt)).font(.caption).foregroundStyle(.secondary) }
                 }
-                Text(Money.text(total)).font(.system(size: 38, weight: .bold)).foregroundStyle(total < 0 ? BudgetCats.red : Color.primary)
-                Text("\(store.rawTx.count) Umsätze · neuester vom \(store.newestText)").font(.caption).foregroundStyle(.secondary)
-                let main = accs.filter { !store.type($0).isSaving }, saving = accs.filter { store.type($0).isSaving }
-                ForEach(main) { a in AccountRow(store: store, account: a) }
-                if !saving.isEmpty {
-                    HStack {
-                        Text("SPAREN & ANLEGEN").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        Spacer()
-                        Text(Money.text(saving.reduce(0) { $0 + ($1.balance ?? 0) })).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    }
-                    .padding(.top, 6)
-                    ForEach(saving) { a in AccountRow(store: store, account: a) }
-                }
-                if accs.isEmpty {
-                    Text("Noch kein Konto. Verbinde deine Bank oder importiere eine CSV-Datei über „+“.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                NavigationLink(value: TxFilter(account: nil)) {
-                    Text("Alle Umsätze anzeigen").bold().frame(maxWidth: .infinity).padding(.vertical, 6)
-                }
-                .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                Text(Money.text(total)).font(.system(size: 40, weight: .bold)).foregroundStyle(total < 0 ? BudgetCats.red : Color.primary)
+                    .contentTransition(.numericText())
             }
-
-            ReportCard(store: store)
-            ForecastCard(store: store)
-            InsightsCard(store: store, openTx: $openTx)
-            UpcomingCard(store: store)
-            GoalsCard(store: store)
-            MonthCard(store: store)
-            InOutCard(store: store)
+            if accs.isEmpty {
+                Text("Noch kein Konto. Verbinde deine Bank oder importiere eine CSV-Datei über „+“.").font(.subheadline).foregroundStyle(.secondary)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(accs) { a in
+                        NavigationLink(value: TxFilter(account: a.id)) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                AccountLogo(store: store, account: a, size: 34)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(a.name).font(.caption.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                                    Text(store.type(a).label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Text(a.balance.map { Money.text($0) } ?? "–").font(.subheadline.weight(.bold).monospacedDigit())
+                                    .foregroundStyle((a.balance ?? 0) < 0 ? BudgetCats.red : Color.primary)
+                            }
+                            .padding(12)
+                            .frame(width: 140, alignment: .leading)
+                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        }
+                        .buttonStyle(PressStyle())
+                        .contextMenu {
+                            Picker("Kontoart", selection: Binding(get: { store.type(a) }, set: { store.setType(a, $0) })) {
+                                ForEach(AccountType.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
     private func ago(_ t: Double) -> String {
         let m = Int((DB.nowMs - t) / 60000)
         return m < 1 ? "gerade eben" : m < 60 ? "vor \(m) Min." : m < 1440 ? "vor \(m / 60) Std." : "vor \(m / 1440) Tagen"
+    }
+}
+
+/// Teaser-Karte mit „Alle anzeigen“-Kopf
+struct TeaserCard<Content: View>: View {
+    let title: String
+    let route: BudgetRoute
+    @ViewBuilder let content: Content
+    var body: some View {
+        NavigationLink(value: route) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(title).font(.title3.bold()).foregroundStyle(.primary)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                content
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(PressStyle())
+    }
+}
+
+/// Ausgaben im Zeitraum als Ring nach Kategorie
+struct SpendingTeaser: View {
+    let store: BudgetStore
+    var body: some View {
+        let si = store.salaryInfo(), sp = store.periodSpend(si)
+            .filter { !BudgetCats.income.contains($0.key) && !BudgetCats.noSpend.contains($0.key) && $0.value > 0 }
+        let sorted = sp.sorted { $0.value > $1.value }, total = sorted.reduce(0) { $0 + $1.value }
+        TeaserCard(title: "Ausgaben", route: .analysis) {
+            HStack(spacing: 16) {
+                ZStack {
+                    Chart(sorted, id: \.key) { c in
+                        SectorMark(angle: .value("Betrag", c.value), innerRadius: .ratio(0.62), angularInset: 1.5)
+                            .foregroundStyle(store.tint(c.key)).cornerRadius(3)
+                    }
+                    .frame(width: 112, height: 112)
+                    VStack(spacing: 0) {
+                        Text(Money.text(total)).font(.subheadline.weight(.bold).monospacedDigit()).minimumScaleFactor(0.6).lineLimit(1)
+                        Text("seit \(Gym.date(si.start).formatted(.dateTime.day().month(.abbreviated)))").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .frame(width: 76)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    if sorted.isEmpty { Text("Noch keine Ausgaben in diesem Zeitraum.").font(.subheadline).foregroundStyle(.secondary) }
+                    ForEach(sorted.prefix(4), id: \.key) { c in
+                        HStack(spacing: 6) {
+                            Circle().fill(store.tint(c.key)).frame(width: 8, height: 8)
+                            Text(c.key).font(.caption).foregroundStyle(.primary).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(Money.text(c.value)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Verträge: Summe und die nächsten Abbuchungen
+struct ContractsTeaser: View {
+    let store: BudgetStore
+    var body: some View {
+        let list = store.contracts().filter { store.cancelled($0) == nil }
+        let pm = list.reduce(0) { $0 + $1.perMonth }
+        let up = store.upcoming()
+        TeaserCard(title: "Verträge", route: .contracts) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(Money.text(pm)).font(.title2.bold())
+                Text("pro Monat · \(list.count) Verträge").font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(Array(up.prefix(3).enumerated()), id: \.offset) { _, x in
+                HStack(spacing: 10) {
+                    Image(systemName: store.symbol(x.0.cat)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 26, height: 26).background(store.tint(x.0.cat), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    Text(x.0.name).font(.subheadline).foregroundStyle(.primary).lineLimit(1)
+                    Spacer()
+                    Text(x.1.formatted(.dateTime.day().month(.abbreviated))).font(.caption).foregroundStyle(.secondary)
+                    Text(Money.text(-abs(x.0.avg))).font(.subheadline.monospacedDigit()).foregroundStyle(.primary)
+                }
+            }
+            if up.isEmpty && !list.isEmpty { Text("In den nächsten 30 Tagen keine Abbuchungen.").font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+}
+
+/// Budgets: die drei vollsten
+struct BudgetsTeaser: View {
+    let store: BudgetStore
+    var body: some View {
+        let si = store.salaryInfo(), sp = store.periodSpend(si)
+        let list = store.budgets.map { ($0.key, $0.value, sp[$0.key] ?? 0) }.sorted { Double($0.2) / Double(max(1, $0.1)) > Double($1.2) / Double(max(1, $1.1)) }
+        TeaserCard(title: "Budgets", route: .budgets) {
+            if list.isEmpty {
+                Text("Teile dein Gehalt in Budgets ein – z. B. Essen, Freizeit, Shopping.").font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                Text("\(list.filter { $0.2 <= $0.1 }.count) von \(list.count) im Rahmen · noch \(si.daysLeft) Tage").font(.subheadline).foregroundStyle(.secondary)
+                ForEach(list.prefix(3), id: \.0) { c, b, v in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(c).font(.subheadline).foregroundStyle(.primary)
+                            Spacer()
+                            Text("\(Money.text(v)) / \(Money.text(b))").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        ProgressView(value: min(1, Double(v) / Double(max(1, b))))
+                            .tint(v >= b ? BudgetCats.red : Double(v) >= Double(b) * 0.8 ? Color(hex: 0xC98B4E) : store.tint(c))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Die neuesten Umsätze
+struct RecentTxCard: View {
+    let store: BudgetStore
+    @Binding var openTx: Transaction?
+    var body: some View {
+        let recent = store.allTx.sorted { $0.date != $1.date ? $0.date > $1.date : abs($0.amount) > abs($1.amount) }.prefix(5)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Umsätze").font(.title3.bold())
+                Spacer()
+                NavigationLink("Alle", value: TxFilter(account: nil)).font(.subheadline.weight(.semibold))
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(recent)) { t in
+                    TxRow(store: store, tx: t, showDate: true).onTapGesture { openTx = t }
+                    if t.id != recent.last?.id { Divider().padding(.leading, 62) }
+                }
+            }
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
     }
 }
 
