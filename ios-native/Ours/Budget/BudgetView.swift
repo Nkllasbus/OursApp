@@ -141,6 +141,10 @@ struct BudgetHomeView: View {
                 .buttonStyle(.bordered).buttonBorderShape(.capsule)
             }
 
+            ForecastCard(store: store)
+            InsightsCard(store: store, openTx: $openTx)
+            UpcomingCard(store: store)
+            GoalsCard(store: store)
             MonthCard(store: store)
             InOutCard(store: store)
         }

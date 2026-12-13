@@ -62,6 +62,7 @@ enum BackgroundSync {
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "tx.\(t.2).\(t.1).\(i).\(Int(Date().timeIntervalSince1970))", content: c, trigger: nil))
         }
         store.checkBudgetAlerts()
+        store.notifyInsights()
     }
 
     /// neue Mails im Eingang als Mitteilung von Ours (ohne Webapp)

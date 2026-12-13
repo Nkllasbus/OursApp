@@ -380,6 +380,7 @@ struct ContractsView: View {
             Card {
                 Text("VERTRÄGE & ABOS").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Text("\(Money.text(pm)) pro Monat").font(.system(size: 30, weight: .bold))
+                Text("\(Money.text(pm * 12)) im Jahr").font(.subheadline).foregroundStyle(.secondary)
                 Text("\(list.count) Verträge · erkannt aus wiederkehrenden Abbuchungen oder von dir eingetragen").font(.caption).foregroundStyle(.secondary)
                 if store.budgetSid != nil {
                     Button { add = true } label: { Label("Vertrag hinzufügen", systemImage: "plus").frame(maxWidth: .infinity) }
@@ -398,6 +399,7 @@ struct ContractsView: View {
                                 Text(c.name).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                                 if c.isNew { Text("neu").font(.caption2.bold()).foregroundStyle(.blue) }
                                 if c.raise != nil { Text("teurer").font(.caption2.bold()).foregroundStyle(.orange) }
+                                if store.cancelled(c) != nil { Text("gekündigt").font(.caption2.bold()).foregroundStyle(.secondary) }
                             }
                             Text("\(c.rhythmLabel) · nächste \(c.next.formatted(.dateTime.day().month()))").font(.caption).foregroundStyle(.secondary)
                         }
@@ -422,6 +424,7 @@ struct ContractSheet: View {
     let store: BudgetStore
     let contract: Contract
     @Environment(\.dismiss) private var dismiss
+    @State private var cancel = false
 
     var body: some View {
         NavigationStack {
@@ -440,12 +443,19 @@ struct ContractSheet: View {
                     ForEach(contract.txs) { t in TxRow(store: store, tx: t, showDate: true).listRowInsets(EdgeInsets()) }
                 }
                 Section {
+                    Button { cancel = true } label: {
+                        Label(store.cancelled(contract) == nil ? "Kündigen" : "Gekündigt am \(Gym.date(store.cancelled(contract)!).formatted(.dateTime.day().month().year()))",
+                              systemImage: "scissors")
+                    }
+                } footer: { Text("Ours schreibt dir das Kündigungsschreiben – zum Teilen, Ausdrucken oder per E-Mail.") }
+                Section {
                     Button("Ist kein Vertrag – entfernen", role: .destructive) { store.hideContract(contract); dismiss() }
                 }
             }
             .navigationTitle(contract.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+            .sheet(isPresented: $cancel) { CancelSheet(store: store, contract: contract) }
         }
     }
 }
@@ -466,6 +476,7 @@ struct BudgetStatsView: View {
         let cats = t.byCat.sorted { $0.value > $1.value }
         let mx = max(1, cats.first?.value ?? 1)
         VStack(spacing: 14) {
+            YearChartCard(store: store)
             HStack {
                 Button { offset -= 1 } label: { Image(systemName: "chevron.left") }
                 Spacer()

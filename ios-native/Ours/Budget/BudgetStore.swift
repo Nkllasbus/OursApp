@@ -95,6 +95,7 @@ final class BudgetStore {
         budgets = DB.dict(v["budgets"]).mapValues { Int(DB.num($0)) }.filter { $0.value > 0 }
         budgetHist = DB.dict(v["budgetHist"]).mapValues { DB.dict($0).mapValues { Int(DB.num($0)) }.filter { $0.value > 0 } }
         contractMeta = DB.dict(v["contracts"]).mapValues { DB.dict($0) }
+        goals = DB.dict(v["goals"]).compactMap { k, x in SavingGoal.parse(k, x) }.sorted { $0.name < $1.name }
         eb = DB.dict(v["eb"]).mapValues { DB.dict($0) }
         alias = DB.dict(v["alias"]).compactMapValues { $0 as? String }
         aicat = DB.dict(v["aicat"]).compactMapValues { $0 as? String }
@@ -610,6 +611,26 @@ final class BudgetStore {
     func deleteAdjustment(_ a: BudgetAdjustment) {
         adj[a.id] = nil
         fin.child("adj/\(a.id)").drop()
+    }
+
+    // MARK: Sparziele (fin.goals, gleiches Format wie die Webseite)
+
+    var goals: [SavingGoal] = []
+
+    func saveGoal(_ g: SavingGoal) {
+        var v: [String: Any] = ["name": g.name, "emoji": g.emoji, "target": g.target, "saved": g.saved]
+        if let by = g.by { v["by"] = by }
+        fin.child("goals/\(g.id)").put(v)
+        if let i = goals.firstIndex(where: { $0.id == g.id }) { goals[i] = g } else { goals.append(g) }
+    }
+    func deleteGoal(_ g: SavingGoal) { fin.child("goals/\(g.id)").drop(); goals.removeAll { $0.id == g.id } }
+
+    // MARK: Kündigung merken
+
+    func cancelled(_ c: Contract) -> String? { contractMeta[c.key]?["cancelled"] as? String }
+    func setCancelled(_ c: Contract, _ date: String?) {
+        contractMeta[c.key, default: [:]]["cancelled"] = date
+        fin.child("contracts/\(c.key)/cancelled").put(date)
     }
 
     func hideContract(_ c: Contract) {
