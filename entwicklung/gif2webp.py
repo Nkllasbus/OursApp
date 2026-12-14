@@ -1,14 +1,24 @@
 """Gemini-GIF → kleines animiertes WebP mit durchsichtigem Hintergrund.
-Aufruf: python3 entwicklung/gif2webp.py <eingabe.gif> <ausgabe.webp> <größe> [--edge]
+Aufruf: python3 entwicklung/gif2webp.py <eingabe.gif|.mp4> <ausgabe.webp> <größe> [--edge] [--half]
 --edge: Figur schaut über eine Kante (die gezeichnete Linie unten wird abgeschnitten)."""
 import sys
 from PIL import Image, ImageSequence
 src, dst, size = sys.argv[1], sys.argv[2], int(sys.argv[3]); edge = "--edge" in sys.argv; still = "--still" in sys.argv
-im = Image.open(src)
-frames = [f.convert("RGBA").copy() for f in ImageSequence.Iterator(im)]
-durs = [f.info.get("duration", 100) for f in ImageSequence.Iterator(Image.open(src))]
-# jedes 2. Bild reicht (halbe Dateigröße), Dauer verdoppeln
-frames = frames[::2]; durs = [d * 2 for d in durs[::2]]
+if src.lower().endswith((".mp4", ".mov", ".webm")):
+    # Video: mit ffmpeg in Einzelbilder zerlegen (höchstens 30 Bilder pro Sekunde)
+    import subprocess, tempfile, glob, json
+    tmp = tempfile.mkdtemp()
+    info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "json", src], capture_output=True, text=True).stdout)
+    n, d = info["streams"][0]["r_frame_rate"].split("/"); fps = min(30, float(n) / float(d))
+    subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-vf", f"fps={fps}", f"{tmp}/f%04d.png"], check=True)
+    frames = [Image.open(f).convert("RGBA") for f in sorted(glob.glob(f"{tmp}/f*.png"))]
+    durs = [round(1000 / fps)] * len(frames)
+else:
+    im = Image.open(src)
+    frames = [f.convert("RGBA").copy() for f in ImageSequence.Iterator(im)]
+    durs = [f.info.get("duration", 100) for f in ImageSequence.Iterator(Image.open(src))]
+if "--half" in sys.argv:  # nur wenn die Datei zu groß wird: jedes 2. Bild
+    frames = frames[::2]; durs = [d * 2 for d in durs[::2]]
 bb = None
 for f in frames:
     b = f.convert("L").point(lambda v: 255 if v < 235 else 0).getbbox()
