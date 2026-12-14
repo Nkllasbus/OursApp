@@ -3,7 +3,7 @@ Aufruf: python3 entwicklung/gif2webp.py <eingabe.gif> <ausgabe.webp> <größe> [
 --edge: Figur schaut über eine Kante (die gezeichnete Linie unten wird abgeschnitten)."""
 import sys
 from PIL import Image, ImageSequence
-src, dst, size = sys.argv[1], sys.argv[2], int(sys.argv[3]); edge = "--edge" in sys.argv
+src, dst, size = sys.argv[1], sys.argv[2], int(sys.argv[3]); edge = "--edge" in sys.argv; still = "--still" in sys.argv
 im = Image.open(src)
 frames = [f.convert("RGBA").copy() for f in ImageSequence.Iterator(im)]
 durs = [f.info.get("duration", 100) for f in ImageSequence.Iterator(Image.open(src))]
@@ -23,14 +23,47 @@ else:
     w, h = x1 - x0, y1 - y0; s = max(w, h) + 16; cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
     box = (cx - s // 2, cy - s // 2, cx - s // 2 + s, cy - s // 2 + s)
 bw, bh = box[2] - box[0], box[3] - box[1]; k = size / max(bw, bh); out = []
+from collections import deque
+def cut(c):
+    """Hintergrund vom Rand aus wegnehmen: helle, graue Pixel, die mit dem Rand verbunden sind (auch Gemini-Rauschen)."""
+    w, h = c.size; p = c.load(); bg = bytearray(w * h); q = deque()
+    light = lambda x, y: (lambda r, g, b, a: min(r, g, b) >= 196 and max(r, g, b) - min(r, g, b) < 26)(*p[x, y])
+    for x in range(w):
+        for y in (0, h - 1):
+            if light(x, y) and not bg[y * w + x]: bg[y * w + x] = 1; q.append((x, y))
+    for y in range(h):
+        for x in (0, w - 1):
+            if light(x, y) and not bg[y * w + x]: bg[y * w + x] = 1; q.append((x, y))
+    while q:
+        x, y = q.popleft()
+        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= nx < w and 0 <= ny < h and not bg[ny * w + nx] and light(nx, ny): bg[ny * w + nx] = 1; q.append((nx, ny))
+    # kleine freistehende Inseln (Rauschen) ebenfalls zum Hintergrund
+    seen = bytearray(w * h)
+    for sy in range(h):
+        for sx in range(w):
+            i0 = sy * w + sx
+            if bg[i0] or seen[i0]: continue
+            comp = [i0]; seen[i0] = 1; q2 = deque([(sx, sy)])
+            while q2:
+                x, y = q2.popleft()
+                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if 0 <= nx < w and 0 <= ny < h:
+                        j = ny * w + nx
+                        if not bg[j] and not seen[j]: seen[j] = 1; comp.append(j); q2.append((nx, ny))
+            if len(comp) < 60:
+                for j in comp: bg[j] = 1
+    for y in range(h):
+        for x in range(w):
+            if bg[y * w + x]: r, g, b, a = p[x, y]; p[x, y] = (r, g, b, 0)
+            else:  # weicher Rand: Pixel neben Hintergrund, die hell sind, halb durchsichtig
+                n = sum(bg[yy * w + xx] for xx, yy in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)) if 0 <= xx < w and 0 <= yy < h)
+                if n:
+                    r, g, b, a = p[x, y]; m = min(r, g, b)
+                    if m > 170: p[x, y] = (r, g, b, max(60, 255 - (m - 170) * 2))
+    return c
 for f in frames:
-    c = Image.new("RGBA", (bw, bh), (255, 255, 255, 0)); c.paste(f.crop(box), (0, 0)); p = c.load()
-    for y in range(bh):
-        for x in range(bw):
-            r, g_, b, a = p[x, y]; m = min(r, g_, b)
-            if max(r, g_, b) - m < 12:
-                if m >= 245: p[x, y] = (r, g_, b, 0)
-                elif m >= 232: p[x, y] = (r, g_, b, int(255 * (245 - m) / 13))
+    c = Image.new("RGBA", (bw, bh), (255, 255, 255, 255)); c.paste(f.crop(box), (0, 0)); cut(c)
     out.append(c.resize((round(bw * k), round(bh * k)), Image.LANCZOS))
 out[0].save(dst, save_all=True, append_images=out[1:], duration=durs, loop=0, quality=int(__import__("os").environ.get("Q","40")), method=6, alpha_quality=50, minimize_size=True)
 import os; print(dst, out[0].size, os.path.getsize(dst) // 1024, "KB")
