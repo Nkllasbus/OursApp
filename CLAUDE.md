@@ -19,6 +19,7 @@ Ours ist eine private Web-App für ein Paar bzw. eine WG (Niklas, GitHub `Nkllas
 - Die Swift-App (`ios-native/`) ruht und wird nicht weiterentwickelt. Gleiche Bundle-ID `de.nkllasbus.ours` – die Capacitor-App ersetzt sie beim Installieren.
 - Bank-Rückweg in der App (braucht den vorgemerkten Build): Bank öffnet sich in Safari → `budget.html` leitet auf `ours://bank?code=…` → App (Plugin `@capacitor/app`, `appUrlOpen` in `auth.js`) öffnet `budget.html?code=…`.
 - Seite `budget.html` heißt in der App **„Finanzen“** (Farbe Dunkelrot `#7d1426` wie das App-Logo). Reiter unten: Übersicht (Konten), Verträge, Budgets, Analyse – ohne eigene Überschrift. Aktualisieren nur per Runterziehen (+ automatisch). Budget-Zeitraum ändert man über „Zeitraum ändern“ unter dem Monatsnamen.
+- Verträge (`contracts()` in `budget.html`): automatisch aus regelmäßigen Abbuchungen; unsichere Treffer werden gefragt („Ist das ein Vertrag?“ in Übersicht und Reiter Verträge). `fin.contracts/<key>` = {ok, hidden, cancelBy, cancelled}; eigene Verträge `fin.contracts/m_<id>` = {manual, name, amount, every, next, cat}.
 - Bank aktualisieren: `OursBank` in `auth.js` (beim Öffnen jeder Seite, auf der Budget-Seite jede Minute, bei „zu viele Abrufe“ 15 Min. Pause). Seiten können eigene Reiter unten haben: `window.OursTabs={items:[{id,label,ic}],current}` vor `Auth.start`, Ereignis `ours-tab`.
 
 ## Adressen

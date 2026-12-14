@@ -50,7 +50,7 @@ try:
             check(f"{tag}: Raster öffnet Budget", pg.is_visible("text=Deine Konten") or pg.is_visible("text=Gesamtsaldo"))
             check(f"{tag}: Budget hat eigene Reiter", pg.is_visible("#oursTabs [data-ptab=contracts]"))
             pg.click("#oursTabs [data-ptab=contracts]"); pg.wait_for_timeout(300)
-            check(f"{tag}: Reiter Verträge", pg.is_visible("text=Kommt als Nächstes"))
+            check(f"{tag}: Reiter Verträge", pg.is_visible("text=Verträge pro Monat"))
             pg.click("#pgBtn"); pg.click("#pgMenu .pg-quick a[href='feed.html']"); pg.wait_for_url("**/feed.html"); pg.wait_for_timeout(800)
             check(f"{tag}: Feed-Tab aktiv", pg.get_attribute("#oursTabs [data-tab=feed]", "aria-current") == "page")
             pg.click("#oursTabs [data-tab=home]"); pg.wait_for_url("**/home.html"); pg.wait_for_timeout(800)
