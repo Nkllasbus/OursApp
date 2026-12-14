@@ -245,6 +245,13 @@ header{border-bottom:0!important}
 .tx-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 4px}
 .tx-head span{font-size:1.35rem;font-weight:700;letter-spacing:-.01em}
 .tx-head b{font-size:1.05rem;font-weight:600}
+.tx-edit{margin-left:auto;border:0;background:none;padding:4px 0;font:inherit;font-size:.95rem;font-weight:600;color:var(--tint,var(--accent));cursor:pointer}
+.tx-acc{display:flex;align-items:center;gap:12px;margin:0 4px}
+.tx-acc .blogo{width:44px;height:44px;border-radius:11px}
+.tx-acc .m{display:flex;flex-direction:column;min-width:0}
+.tx-acc b{font-size:1.25rem;font-weight:700;letter-spacing:-.01em}
+.tx-acc small{color:var(--muted);font-size:.85rem}
+.tx-bal{font-size:2rem;font-weight:700;letter-spacing:-.02em;margin:-4px 4px 0}
 .tx-top{display:flex;margin:-4px 0 -6px}
 .tx-back{border:0;background:none;padding:4px 0;font:inherit;font-size:1rem;font-weight:600;color:var(--tint,var(--accent));cursor:pointer}
 .tx-search{display:flex;align-items:center;gap:8px;background:rgba(118,118,128,.12);border-radius:12px;padding:0 12px;height:40px;color:var(--muted)}
@@ -1441,7 +1448,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-001427";
+  const APP_VERSION="2026-12-14-081135";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -2345,7 +2352,7 @@ addEventListener("ours-tab",e=>{ if(e.detail===tab&&txView){ txView=false; } tab
 /* Eigene Reihenfolge (Konten, Verträge, Kategorien): fin.meta.order.{acc,con,cat} = [Schlüssel …] */
 let sortMode=null;
 /* Alle Umsätze (Unterseite der Übersicht): Suche, Filter nach Konto, nach Tagen gruppiert */
-let txView=false, txGroup="", txQ="", txAcc="", txLimit=150;
+let txView=false, txOne=false, txGroup="", txQ="", txAcc="", txLimit=150;
 const txGroupAccs=()=>Object.entries(fin.accounts||{}).filter(([,a])=>!txGroup||(txGroup==="save")===!!ATYPES[atypeOf(a)][1]);
 function txFiltered(){
   const q=txQ.trim().toLowerCase(), ids=new Set(txGroupAccs().map(([id])=>id));
@@ -2363,6 +2370,12 @@ function txItems(){
   return h;
 }
 function renderTxView(){
+  if(txOne&&fin.accounts[txAcc]){ const a=fin.accounts[txAcc];
+    return `<div class="tx-top"><button type="button" class="tx-back" data-txback>‹ Übersicht</button><button type="button" class="tx-edit" data-accedit="${esc(txAcc)}">Konto-Details</button></div>
+    <div class="tx-acc"><span class="logo-wrap${OursBank.busyAccs.has(txAcc)?" loading":""}">${bankLogo(a)}</span><span class="m"><b>${esc(a.name)}</b><small>${esc([a.bank,ATYPES[atypeOf(a)][0]].filter(Boolean).join(" · "))}</small></span></div>
+    <span class="tx-bal num" style="color:${(a.balance||0)<0?"var(--minus)":"var(--ink)"}">${a.balance!=null?money(a.balance):"–"}</span>
+    <label class="tx-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><input type="search" id="txQ" placeholder="Suchen" value="${esc(txQ)}" autocomplete="off"></label>
+    <div id="txItems">${txItems()}</div>${a.syncAt?`<p class="last-upd">Zuletzt aktualisiert: ${esc(updLabel(a.syncAt))}${lastNew!=null?` · ${lastNew} ${lastNew===1?"neuer Umsatz":"neue Umsätze"}`:""}</p>`:""}`; }
   const accs=txGroupAccs(), last=Math.max(0,...accs.map(([,a])=>a.syncAt||0)), bal=accs.reduce((x,[,a])=>x+(a.balance||0),0);
   let h=`<div class="tx-top"><button type="button" class="tx-back" data-txback>‹ Übersicht</button></div>
     <div class="tx-head"><span>${txGroup==="daily"?"Tägliche Konten":txGroup==="save"?"Sparkonten":"Alle Konten"}</span><b class="num" style="color:${bal<0?"var(--minus)":"var(--ink)"}">${money(bal)}</b></div>
@@ -2375,7 +2388,7 @@ function renderTxView(){
 document.addEventListener("input",e=>{ if(e.target.id!=="txQ") return; txQ=e.target.value; txLimit=150; resetCalc(); const b=$("#txItems"); if(b) b.innerHTML=txItems(); });
 document.addEventListener("click",e=>{
   const t=e.target;
-  const ta=t.closest("[data-txall]"); if(ta){ txView=true; txGroup=ta.dataset.txall||""; txQ=""; txAcc=""; txLimit=150; sortMode=null; $("#list").scrollTop=0; if(window.OursHaptic) OursHaptic(); render(); return; }
+  const ta=t.closest("[data-txall]"); if(ta){ txView=true; txOne=false; txGroup=ta.dataset.txall||""; txQ=""; txAcc=""; txLimit=150; sortMode=null; $("#list").scrollTop=0; if(window.OursHaptic) OursHaptic(); render(); return; }
   if(t.closest("[data-txback]")){ txView=false; $("#list").scrollTop=0; render(); return; }
   const ac=t.closest("[data-txacc]"); if(ac){ txAcc=ac.dataset.txacc; txLimit=150; render(); return; }
   if(t.closest("[data-txmore]")){ txLimit+=150; const b=$("#txItems"); resetCalc(); if(b) b.innerHTML=txItems(); return; }
@@ -2411,6 +2424,7 @@ function render(){
   if(tab==="contracts"){ $("#count").textContent="Verträge"; $("#list").innerHTML=renderCon(); sortTop(document.querySelectorAll("[data-sortk=con] [data-sid]").length); return; }
   if(tab==="budgets"){ $("#count").textContent="Budgets"; $("#list").innerHTML=renderPlan(); sortTop(document.querySelectorAll("[data-sortk=cat] [data-sid]").length); return; }
   if(tab!=="overview") sortTop(0);
+  if(txView&&txOne&&!(fin.accounts||{})[txAcc]){ txView=false; txOne=false; txAcc=""; }
   if(tab==="overview"&&txView){ $("#count").textContent="Umsätze"; $("#list").innerHTML=renderTxView(); sortTop(0); return; }
   if(tab!=="overview"){ const [ic,t,txt]=SOON_TXT[tab]||["✨",tab,""]; $("#count").textContent=t;
     $("#list").innerHTML=`<div class="soon-card"><span>${ic}</span><b>Kommt als Nächstes</b><p>${esc(txt)}</p></div>`; return; }
@@ -3175,7 +3189,8 @@ Auth.pageSettings.push(
 document.addEventListener("click",e=>{
   const t=e.target;
   const f=t.closest("[data-fab]"); if(f){ const k=f.dataset.fab; if(k==="bank") return bankSheet(); if(k==="manualacc") return manualAccSheet(); }
-  const ac=t.closest("[data-acc]"); if(ac) return accSheet(ac.dataset.acc);
+  const ac=t.closest("[data-acc]"); if(ac){ txView=true; txGroup=""; txAcc=ac.dataset.acc; txOne=true; txQ=""; txLimit=150; sortMode=null; $("#list").scrollTop=0; if(window.OursHaptic) OursHaptic(); return render(); }
+  const ae=t.closest("[data-accedit]"); if(ae) return accSheet(ae.dataset.accedit);
   const gp=t.closest("[data-grp]"); if(gp){ const g=gp.dataset.grp; collapsed[g]=!collapsed[g]; try{ localStorage.setItem("budget.collapsed",JSON.stringify(collapsed)); }catch(e){} if(window.OursHaptic) OursHaptic(); return render(); }
   const rn=t.closest("[data-renew]"); if(rn){ bankQ=rn.dataset.renew; return bankSheet(); }
   if(t.closest("#syncBtn")) return syncAll(true);
