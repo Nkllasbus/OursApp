@@ -377,6 +377,13 @@ header{border-bottom:0!important}
 .per-t b{font-size:1.05rem}
 .per-t small{font-size:.75rem;color:var(--muted)}
 .per-t{border:0;background:none;font:inherit;color:var(--ink);cursor:pointer;padding:2px 6px}
+.plan-gh{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.plan-tg{display:flex;align-items:center;gap:4px;color:var(--accent);font-size:.85rem;font-weight:600}
+.plan-hero:not(.closed) .gchev{transform:rotate(90deg)}
+.plan-hero.closed .gchev{transform:none}
+.plan-mini{margin:4px 0 0;font-size:.88rem;color:var(--muted)}
+.plan-mini b{font-weight:600;color:var(--ink)}
+.plan-mini b.neg{color:var(--minus)}
 .per-edit{color:var(--accent);font-weight:600}
 .pd-row{display:flex;align-items:center;gap:10px}
 .pd-row select{flex:none;width:auto;min-width:84px;font:inherit;font-size:1.05rem;border:0;background:rgba(118,118,128,.12);border-radius:10px;padding:8px 12px;color:var(--ink)}
@@ -411,11 +418,6 @@ header{border-bottom:0!important}
     <div class="scroll" id="list"></div>
   </section>
   <div class="status" id="status" aria-live="polite"></div>
-  <div class="fab-menu" id="fabMenu" aria-hidden="true">
-    <button class="fab-opt" type="button" data-fab="bank" tabindex="-1"><span>Konto verbinden</span><i>🏦</i></button>
-    <button class="fab-opt" type="button" data-fab="manualacc" tabindex="-1"><span>Konto manuell anlegen</span><i>✏️</i></button>
-  </div>
-  <button class="fab" id="fab" type="button" aria-expanded="false" aria-controls="fabMenu" aria-label="Hinzufügen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
 </div>
 
 <div class="modal" id="sheetModal" hidden><div class="sheet" role="dialog" aria-modal="true" id="sheet"></div></div>
@@ -2270,7 +2272,6 @@ let collapsed={}; try{ collapsed=JSON.parse(localStorage.getItem("budget.collaps
 const updLabel=t=>{ const d=new Date(t), x=new Date(t); x.setHours(0,0,0,0); const n=Math.round((new Date().setHours(0,0,0,0)-x)/864e5), hm=d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
   return (n===0?"heute":n===1?"gestern":d.toLocaleDateString("de-DE",{day:"numeric",month:"numeric",year:"numeric"}))+` um ${hm} Uhr`; };
 function render(){
-  $("#fab").hidden=tab!=="overview";
   resetCalc();
   if(tab==="budgets"){ $("#count").textContent="Budgets"; $("#list").innerHTML=renderPlan(); return; }
   if(tab!=="overview"){ const [ic,t,txt]=SOON_TXT[tab]||["✨",tab,""]; $("#count").textContent=t;
@@ -2488,13 +2489,15 @@ function renderPlan(){
   if(past){ const ok=Object.keys(B).filter(c=>(ps.byCat[c]||0)<=B[c]).length, tot=Object.keys(B).length, spent=Object.values(ps.byCat).reduce((a,v)=>a+v,0), p=tot?ok/tot:0, col=ok===tot?"var(--plus)":"#c98b4e";
     h+=`<div class="past-sum"><svg viewBox="0 0 70 70" aria-hidden="true"><circle cx="35" cy="35" r="30" fill="none" stroke="var(--surface2)" stroke-width="8"/><circle cx="35" cy="35" r="30" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(p*188.5).toFixed(1)} 188.5" transform="rotate(-90 35 35)"/><text x="35" y="40" text-anchor="middle">${ok}/${tot}</text></svg>
       <div><b>${!tot?"Keine Budgets in diesem Monat":ok===tot?"Alle Budgets geschafft 🎉":`${ok} von ${tot} Budgets geschafft`}</b><span>Ausgegeben: ${money(spent)}</span>${!(fin.budgetHist||{})[si.start]&&tot?`<small>Verglichen mit deinen heutigen Budgets</small>`:""}</div></div>`; }
-  h+=`<div class="hero plan-hero"><span class="lbl">Zum Einteilen</span>
+  const pOpen=!!collapsed.planOpen;
+  h+=`<div class="hero plan-hero${pOpen?"":" closed"}"><button type="button" class="plan-gh" data-grp="planOpen" aria-expanded="${pOpen}"><span class="lbl">Zum Einteilen</span><span class="plan-tg">${pOpen?"Weniger":"Details"}<i class="gchev" aria-hidden="true">›</i></span></button>
     <span class="total num">${money(inc.total)}</span>
-    <div class="inc-list"><button type="button" class="inc-row" data-plansal><span>💰 ${si.fromSalary||si.manual?"Gehalt":"Einkommen"}</span><b class="num">${si.amount?money(si.amount):"eintragen"}</b><i>›</i></button>
+    ${pOpen?"":`<p class="plan-mini">Eingeteilt ${money(planned)} · <b class="${free<0?"neg":""}">${free<0?"Zu viel eingeteilt":"Noch frei"} ${money(Math.abs(free))}</b></p>`}
+    ${pOpen?`<div class="inc-list"><button type="button" class="inc-row" data-plansal><span>💰 ${si.fromSalary||si.manual?"Gehalt":"Einkommen"}</span><b class="num">${si.amount?money(si.amount):"eintragen"}</b><i>›</i></button>
       ${inc.ex.map(x=>`<button type="button" class="inc-row" data-inc="${esc(x.id)}"><span>➕ ${esc(x.n||"Einnahme")}<small>${x.m?"jeden Monat":"nur dieser Zeitraum"}</small></span><b class="num">${money(x.a)}</b><i>›</i></button>`).join("")}
       ${past?"":`<button type="button" class="inc-add" data-inc="">+ Weitere Einnahme hinzufügen</button>`}</div>
     <div class="plan-tiles"><div><span>Eingeteilt</span><b class="num">${money(planned)}</b></div><div><span>Ausgegeben</span><b class="num">${money(spentB)}</b></div>
-      <div class="${free<0?"neg":""}"><span>${free<0?"Zu viel eingeteilt":"Noch frei"}</span><b class="num">${money(Math.abs(free))}</b></div></div>
+      <div class="${free<0?"neg":""}"><span>${free<0?"Zu viel eingeteilt":"Noch frei"}</span><b class="num">${money(Math.abs(free))}</b></div></div>`:""}
     ${inc.total?`<div class="plan-bar" aria-hidden="true"><i style="width:${Math.min(100,planned/inc.total*100)}%"></i></div>`:""}</div>`;
   const cats=[...new Set([...Object.keys(B),...Object.keys(ps.byCat)])].filter(c=>!INCOME_CATS.has(c)&&!NO_SPEND.has(c));
   cats.sort((a,b)=>(B[b]?1:0)-(B[a]?1:0)||(ps.byCat[b]||0)-(ps.byCat[a]||0));
@@ -2844,12 +2847,9 @@ Auth.pageSettings.push(
     set:async v=>{ await OursPush.setCat("tx",v,fdb(),myUid); if(v) syncAll().catch(()=>{}); }});
 
 /* ---------- Klicks ---------- */
-const setFab=open=>{ $("#fabMenu").classList.toggle("open",open); $("#fabMenu").setAttribute("aria-hidden",!open); $("#fab").setAttribute("aria-expanded",open); document.querySelectorAll(".fab-opt").forEach(b=>b.tabIndex=open?0:-1); };
-$("#fab").addEventListener("click",e=>{ e.stopPropagation(); setFab($("#fab").getAttribute("aria-expanded")!=="true"); });
 document.addEventListener("click",e=>{
   const t=e.target;
-  if(!t.closest("#fabMenu,#fab")&&$("#fab").getAttribute("aria-expanded")==="true") setFab(false);
-  const f=t.closest("[data-fab]"); if(f){ setFab(false); const k=f.dataset.fab; if(k==="bank") return bankSheet(); if(k==="manualacc") return manualAccSheet(); }
+  const f=t.closest("[data-fab]"); if(f){ const k=f.dataset.fab; if(k==="bank") return bankSheet(); if(k==="manualacc") return manualAccSheet(); }
   const ac=t.closest("[data-acc]"); if(ac) return accSheet(ac.dataset.acc);
   const gp=t.closest("[data-grp]"); if(gp){ const g=gp.dataset.grp; collapsed[g]=!collapsed[g]; try{ localStorage.setItem("budget.collapsed",JSON.stringify(collapsed)); }catch(e){} if(window.OursHaptic) OursHaptic(); return render(); }
   const rn=t.closest("[data-renew]"); if(rn){ bankQ=rn.dataset.renew; return bankSheet(); }
