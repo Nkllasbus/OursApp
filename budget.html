@@ -384,6 +384,11 @@ header{border-bottom:0!important}
 .plan-mini{margin:4px 0 0;font-size:.88rem;color:var(--muted)}
 .plan-mini b{font-weight:600;color:var(--ink)}
 .plan-mini b.neg{color:var(--minus)}
+.cat-sum{font-size:.9rem;color:var(--muted)}
+.cat-sum b{color:var(--ink);font-weight:700}
+.cat-sum b.neg{color:var(--minus)}
+.mini-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.88rem;color:var(--muted);padding:0 4px}
+.pill.sm{font-size:.8rem;padding:4px 12px}
 .per-edit{color:var(--accent);font-weight:600}
 .pd-row{display:flex;align-items:center;gap:10px}
 .pd-row select{flex:none;width:auto;min-width:84px;font:inherit;font-size:1.05rem;border:0;background:rgba(118,118,128,.12);border-radius:10px;padding:8px 12px;color:var(--ink)}
@@ -2476,7 +2481,7 @@ function planRow(c,b,v,si,past){
   return `<button type="button" class="bud plan-row${lv===2?" over":lv===1?" near":""}" data-plancat="${esc(c)}"><span class="cat-name"><span class="dot" style="background:${catColor(c)}"></span>${esc(c)}</span>
     <b class="num">${money(v)}${b?` <span class="of">/ ${money(b)}</span>`:""}</b>
     ${b?`<span class="track"><span style="width:${Math.min(100,v/b*100)}%;background:${col}"></span></span>`:""}
-    <small>${b?(lv===2?`${money(-left)} über dem Budget`:past?`${money(left)} übrig geblieben`:`noch ${money(left)}${perDay?` · ${money(perDay)} pro Tag`:""}${lv===1?" · fast aufgebraucht":""}`):"Kein Budget festgelegt"}</small></button>`;
+    <small>${b?(lv===2?`${money(-left)} über dem Budget`:past?`${money(left)} übrig geblieben`:`noch ${money(left)}${perDay?` · ${money(perDay)} pro Tag`:""}${lv===1?" · fast aufgebraucht":""}`):"kein Budget"}</small></button>`;
 }
 function renderPlan(){
   const back=planBack, si=salaryInfo(back), ps=periodSpend(si.start,si.end), B=budgetsFor(si,back), past=back>0;
@@ -2503,17 +2508,16 @@ function renderPlan(){
   cats.sort((a,b)=>(B[b]?1:0)-(B[a]?1:0)||(ps.byCat[b]||0)-(ps.byCat[a]||0));
   if(!planned&&!past) h+=`<div class="sec plan-intro"><p>Teil dein Gehalt auf: Leg für jede Kategorie fest, wie viel du bis zum nächsten Gehalt ausgeben willst. Jede Abbuchung wird automatisch abgezogen, und du bekommst eine Mitteilung, wenn ein Budget fast aufgebraucht ist.</p>
     <button class="btn primary" type="button" data-bud="">+ Erstes Budget festlegen</button></div>`;
-  h+=`<div class="sec-head"><h2>Kategorien</h2>${past?"":`<span class="sec-btns"><button class="pill" type="button" data-bud="">+ Budget</button></span>`}</div>
+  h+=`<div class="sec-head"><h2>Kategorien</h2>${planned?`<span class="cat-sum"><b class="num${spentB>planned?" neg":""}">${money(spentB)}</b> / ${money(planned)}</span>`:""}</div>
     <div class="sec">${cats.map(c=>planRow(c,B[c]||0,ps.byCat[c]||0,si,past)).join("")||`<div class="empty">Noch keine Ausgaben in diesem Zeitraum.</div>`}</div>`;
-  if(!past) h+=`<div class="plan-add"><button class="add" type="button" data-budnewcat>+ Eigene Kategorie</button></div>
-    <p class="note">Bei 80 % und bei 100 % eines Budgets bekommst du eine Mitteilung (Einstellungen → Budget-Mitteilungen).</p>`;
+  if(!past) h+=`<div class="plan-add"><button class="add" type="button" data-bud="">+ Budget</button></div>`;
+  if(!past&&planned){ const on=!!(window.OursPush&&OursPush.cats.budget); h+=`<div class="mini-row"><span>🔔 Warnung bei 80 / 100 %</span><button class="pill sm" type="button" data-warn>${on?"An":"Aus"}</button></div>`; }
   // Rückblick: die letzten 12 Monate
   const rows=Array.from({length:12},(_,b)=>{ const s=salaryInfo(b), sp=periodSpend(s.start,s.end).byCat, bud=budgetsFor(s,b);
     const spent=Object.values(sp).reduce((a,v)=>a+v,0); return {b,s,ok:Object.keys(bud).filter(c=>(sp[c]||0)<=bud[c]).length,n:spent||b===0?Object.keys(bud).length:0,spent}; });
   const mx=Math.max(1,...rows.map(r=>r.spent));
-  h+=`<div class="sec-head"><h2>Rückblick (12 Monate)</h2></div><div class="yr">${rows.map(r=>{ const d=fromIso(r.s.start), warn=r.n>0&&r.ok<r.n;
-    return `<button type="button" class="yr-row${r.b===back?" on":""}" data-pback="${r.b}"><span class="yr-m">${MONTHS[d.getMonth()].slice(0,3)} ${String(d.getFullYear()).slice(2)}</span><span class="yr-bar"><i style="width:${Math.max(3,r.spent/mx*100)}%;background:${warn?"#c98b4e":"var(--accent)"}"></i></span><span class="yr-v num">${money(r.spent)}</span><b class="yr-ok" style="color:${r.b===0||!r.n?"var(--muted)":warn?"#c98b4e":"var(--plus)"}">${r.b===0?"läuft":!r.n?"–":`${r.ok}/${r.n}`}</b></button>`; }).join("")}</div>
-    <p class="note">Balken = Ausgaben im Monat · Zahl = geschaffte Budgets. Antippen zeigt den Monat.</p>`;
+  h+=`<div class="sec-head"><h2>Rückblick</h2></div><div class="yr">${rows.map(r=>{ const d=fromIso(r.s.start), warn=r.n>0&&r.ok<r.n;
+    return `<button type="button" class="yr-row${r.b===back?" on":""}" data-pback="${r.b}"><span class="yr-m">${MONTHS[d.getMonth()].slice(0,3)} ${String(d.getFullYear()).slice(2)}</span><span class="yr-bar"><i style="width:${Math.max(3,r.spent/mx*100)}%;background:${warn?"#c98b4e":"var(--accent)"}"></i></span><span class="yr-v num">${money(r.spent)}</span><b class="yr-ok" style="color:${r.b===0||!r.n?"var(--muted)":warn?"#c98b4e":"var(--plus)"}">${r.b===0?"läuft":!r.n?"–":`${r.ok}/${r.n}`}</b></button>`; }).join("")}</div>`;
   const lastSync=Math.max(0,...Object.values(fin.accounts||{}).map(a=>a&&a.src==="eb"&&a.syncAt||0));
   if(lastSync) h+=`<p class="last-upd">Zuletzt aktualisiert: ${esc(updLabel(lastSync))}${lastNew!=null?` · ${lastNew} ${lastNew===1?"neuer Umsatz":"neue Umsätze"}`:""}</p>`;
   return h;
@@ -2521,9 +2525,16 @@ function renderPlan(){
 function periodSheet(){
   const si=salaryInfo(0), pd=periodDay(); sheetCtx={type:"period"};
   openSheet(`<h3>Zeitraum</h3>
-    <p class="note">Deine Budgets gelten immer für einen Monat. Gerade läuft er vom <b>${shortD(si.start)}</b> bis zum <b>${shortD(si.end)}</b> (noch ${si.daysLeft} ${si.daysLeft===1?"Tag":"Tage"}).</p>
+    <p class="note">Aktuell: <b>${shortD(si.start)} – ${shortD(si.end)}</b></p>
     <div class="field"><span class="flabel">Monat beginnt am</span><div class="pd-row"><select data-periodday aria-label="Monat beginnt am">${Array.from({length:28},(_,i)=>`<option value="${i+1}"${pd===i+1?" selected":""}>${i+1}.</option>`).join("")}</select><span>${pd===1?"ganzer Kalendermonat":`bis zum ${pd-1}. des nächsten Monats`}</span></div></div>
-    <p class="note">Tipp: Kommt dein Gehalt z. B. am 25., lass den Monat am 25. beginnen – dann teilst du jedes Gehalt bis zum nächsten ein.</p>
+    <p class="note">Tipp: auf den Tag deines Gehalts stellen.</p>
+    <div class="sheet-actions"><span></span><div class="right"><button class="btn primary" type="button" data-close>Fertig</button></div></div>`);
+}
+function warnSheet(){
+  const on=!!(window.OursPush&&OursPush.cats.budget), dev=(()=>{ try{ return localStorage.getItem("ours.push")==="1"; }catch(e){ return false; } })(); sheetCtx={type:"warn"};
+  openSheet(`<h3>🔔 Budget-Warnung</h3><p class="note">Mitteilung, wenn ein Budget zu 80 % und zu 100 % verbraucht ist.</p>
+    <div class="adj-seg" role="group" aria-label="Warnung"><button type="button" data-warnset="1" aria-pressed="${on}">An</button><button type="button" data-warnset="0" aria-pressed="${!on}">Aus</button></div>
+    ${dev?"":`<p class="note">Auf diesem Gerät sind Mitteilungen noch aus: Profilbild → Einstellungen → Mitteilungen.</p>`}
     <div class="sheet-actions"><span></span><div class="right"><button class="btn primary" type="button" data-close>Fertig</button></div></div>`);
 }
 function planSalSheet(){
@@ -2609,7 +2620,6 @@ function planCatSheet(c){
     <div class="adj-grp">${adj.map(x=>`<button type="button" class="adj-row" data-adj="${esc(x.id)}"><span class="adj-ic${x.a>0?" back":""}">${x.a>0?"↩":"+"}</span><span class="main"><b>${esc(x.n||(x.a>0?"Geld zurück":"Ausgabe dazu"))}</b><small>${fromIso(x.d).toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"short"})}</small></span><span class="amt${x.a>0?" plus":""}">${x.a>0?"−":"+"}${money(Math.abs(x.a))}</span></button>`).join("")}
       <button type="button" class="adj-add" data-adjnew="${esc(c)}">${adj.length?"+ Weitere Korrektur":"+ Betrag hinzufügen oder abziehen"}</button></div>
     <div class="pc-list">${days||`<div class="empty">In diesem Zeitraum gibt es keine Abbuchungen in „${esc(c)}“.</div>`}</div>
-    <p class="note">Tipp: Umsatz antippen, um ihn einer anderen Kategorie zuzuordnen.</p>
     <div class="actions">${past?"":`<button class="btn" type="button" data-bud="${esc(c)}">${b?"Budget ändern":"Budget festlegen"}</button>`}<button class="btn primary" type="button" data-close>Fertig</button></div>`);
 }
 function budSheet(cat,newCat){
@@ -2627,6 +2637,8 @@ const fbKey=c=>c.replace(/[.#$\[\]\/]/g,"_");
 document.addEventListener("click",e=>{
   const t=e.target; if(t.closest("[data-close]")) return;
   if(t.closest("[data-persheet]")) return periodSheet();
+  if(t.closest("[data-warn]")) return warnSheet();
+  const ws=t.closest("[data-warnset]"); if(ws&&window.OursPush){ const v=ws.dataset.warnset==="1"; OursPush.setCat("budget",v,fdb(),myUid).catch(()=>{}); document.querySelectorAll("[data-warnset]").forEach(x=>x.setAttribute("aria-pressed",x===ws)); render(); if(v) budgetPush(); return; }
   const pb=t.closest("[data-pback]"); if(pb){ planBack=Math.max(0,Math.min(11,+pb.dataset.pback||0)); if(window.OursHaptic) OursHaptic(); render(); $("#list").scrollTop=0; return; }
   const pk=t.closest("[data-ppkeep],[data-ppunkeep]"); if(pk){ const id=pk.dataset.ppkeep||pk.dataset.ppunkeep, on=!!pk.dataset.ppkeep;
     fin.meta=fin.meta||{}; fin.meta.ppKeep={...(fin.meta.ppKeep||{})}; if(on) fin.meta.ppKeep[id]=true; else delete fin.meta.ppKeep[id];
