@@ -236,6 +236,15 @@ header{border-bottom:0!important}
 #sortTop[hidden]{display:none}
 #sortTop svg{width:22px;height:22px}
 #sortTop.on{background:var(--tint,var(--accent));color:#fff;padding:0 14px}
+.hero-btn{display:block;width:100%;text-align:left;border:0;font:inherit;color:inherit;cursor:pointer}
+.hero-go{font-size:.85rem;font-weight:600;color:var(--tint,var(--accent));letter-spacing:0;text-transform:none}
+.hero-btn .hero-row{display:flex;justify-content:space-between;align-items:center}
+.txall .ci{position:relative;overflow:visible!important;color:var(--ink)}
+.txall .ci svg{width:22px;height:22px}
+.txall .cnt{position:absolute;top:-7px;right:-9px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--tint,var(--accent));color:#fff;font-style:normal;font-size:.68rem;font-weight:700;display:grid;place-items:center;box-shadow:0 0 0 2px var(--surface)}
+.tx-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 4px}
+.tx-head span{font-size:1.35rem;font-weight:700;letter-spacing:-.01em}
+.tx-head b{font-size:1.05rem;font-weight:600}
 .tx-top{display:flex;margin:-4px 0 -6px}
 .tx-back{border:0;background:none;padding:4px 0;font:inherit;font-size:1rem;font-weight:600;color:var(--tint,var(--accent));cursor:pointer}
 .tx-search{display:flex;align-items:center;gap:8px;background:rgba(118,118,128,.12);border-radius:12px;padding:0 12px;height:40px;color:var(--muted)}
@@ -2336,16 +2345,17 @@ addEventListener("ours-tab",e=>{ if(e.detail===tab&&txView){ txView=false; } tab
 /* Eigene Reihenfolge (Konten, Verträge, Kategorien): fin.meta.order.{acc,con,cat} = [Schlüssel …] */
 let sortMode=null;
 /* Alle Umsätze (Unterseite der Übersicht): Suche, Filter nach Konto, nach Tagen gruppiert */
-let txView=false, txQ="", txAcc="", txLimit=150;
+let txView=false, txGroup="", txQ="", txAcc="", txLimit=150;
+const txGroupAccs=()=>Object.entries(fin.accounts||{}).filter(([,a])=>!txGroup||(txGroup==="save")===!!ATYPES[atypeOf(a)][1]);
 function txFiltered(){
-  const q=txQ.trim().toLowerCase();
-  return allTx().filter(t=>t&&t.date&&(!txAcc||t.acc===txAcc)&&(!q||`${displayName(t)} ${t.name||""} ${t.text||""} ${t.note||""} ${catOfC(t)} ${(t.amount/100).toFixed(2).replace(".",",")}`.toLowerCase().includes(q)))
+  const q=txQ.trim().toLowerCase(), ids=new Set(txGroupAccs().map(([id])=>id));
+  return allTx().filter(t=>t&&t.date&&(txAcc?t.acc===txAcc:(!txGroup||ids.has(t.acc)))&&(!q||`${displayName(t)} ${t.name||""} ${t.text||""} ${t.note||""} ${catOfC(t)} ${(t.amount/100).toFixed(2).replace(".",",")}`.toLowerCase().includes(q)))
     .sort((a,b)=>b.date.localeCompare(a.date)||(b.pending?1:0)-(a.pending?1:0));
 }
 function dayLabel(d){ const t=new Date(); t.setHours(0,0,0,0); const x=fromIso(d), n=Math.round((t-x)/864e5);
   return n===0?"Heute":n===1?"Gestern":x.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",...(x.getFullYear()!==t.getFullYear()?{year:"numeric"}:{})}); }
 function txItems(){
-  const list=txFiltered(), many=Object.keys(fin.accounts||{}).length>1; if(!list.length) return `<div class="empty">${txQ?"Nichts gefunden.":"Noch keine Umsätze."}</div>`;
+  const list=txFiltered(), many=txGroupAccs().length>1&&!txAcc; if(!list.length) return `<div class="empty">${txQ?"Nichts gefunden.":"Noch keine Umsätze."}</div>`;
   let h="", last="", sum=0, part=[];
   const flush=()=>{ if(!last) return; h+=`<div class="tx-dh"><span>${esc(dayLabel(last))}</span><b class="num">${sum>0?"+":""}${money(sum)}</b></div><ul class="tx-card">${part.join("")}</ul>`; };
   list.slice(0,txLimit).forEach(t=>{ if(t.date!==last){ flush(); last=t.date; sum=0; part=[]; } if(!t.ex) sum+=t.amount; part.push(txRow(t,many)); }); flush();
@@ -2353,8 +2363,9 @@ function txItems(){
   return h;
 }
 function renderTxView(){
-  const accs=Object.entries(fin.accounts||{}), last=Math.max(0,...accs.map(([,a])=>a.syncAt||0));
+  const accs=txGroupAccs(), last=Math.max(0,...accs.map(([,a])=>a.syncAt||0)), bal=accs.reduce((x,[,a])=>x+(a.balance||0),0);
   let h=`<div class="tx-top"><button type="button" class="tx-back" data-txback>‹ Übersicht</button></div>
+    <div class="tx-head"><span>${txGroup==="daily"?"Tägliche Konten":txGroup==="save"?"Sparkonten":"Alle Konten"}</span><b class="num" style="color:${bal<0?"var(--minus)":"var(--ink)"}">${money(bal)}</b></div>
     <label class="tx-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><input type="search" id="txQ" placeholder="Suchen" value="${esc(txQ)}" autocomplete="off"></label>`;
   if(accs.length>1) h+=`<div class="fchips tx-accs"><button type="button" class="chip" data-txacc="" aria-pressed="${!txAcc}">Alle</button>${accs.map(([id,a])=>`<button type="button" class="chip" data-txacc="${esc(id)}" aria-pressed="${txAcc===id}">${esc(a.name)}</button>`).join("")}</div>`;
   h+=`<div id="txItems">${txItems()}</div>`;
@@ -2364,7 +2375,7 @@ function renderTxView(){
 document.addEventListener("input",e=>{ if(e.target.id!=="txQ") return; txQ=e.target.value; txLimit=150; resetCalc(); const b=$("#txItems"); if(b) b.innerHTML=txItems(); });
 document.addEventListener("click",e=>{
   const t=e.target;
-  if(t.closest("[data-txall]")){ txView=true; txQ=""; txAcc=""; txLimit=150; sortMode=null; $("#list").scrollTop=0; if(window.OursHaptic) OursHaptic(); render(); return; }
+  const ta=t.closest("[data-txall]"); if(ta){ txView=true; txGroup=ta.dataset.txall||""; txQ=""; txAcc=""; txLimit=150; sortMode=null; $("#list").scrollTop=0; if(window.OursHaptic) OursHaptic(); render(); return; }
   if(t.closest("[data-txback]")){ txView=false; $("#list").scrollTop=0; render(); return; }
   const ac=t.closest("[data-txacc]"); if(ac){ txAcc=ac.dataset.txacc; txLimit=150; render(); return; }
   if(t.closest("[data-txmore]")){ txLimit+=150; const b=$("#txItems"); resetCalc(); if(b) b.innerHTML=txItems(); return; }
@@ -2409,16 +2420,16 @@ function render(){
   Object.values(fin.eb||{}).forEach(s=>{ const d=s.validUntil?(new Date(s.validUntil)-Date.now())/864e5:999; if(d<14) h+=`<div class="warnbox">⚠️ <span>Die Freigabe für <b>${esc(s.bank||"deine Bank")}</b> ${d<0?"ist abgelaufen":`läuft in ${Math.max(0,Math.ceil(d))} Tagen ab`}.</span><button class="btn" type="button" data-renew="${esc(s.bank||"")}">Erneuern</button></div>`; });
   if(accs.length){
     const last=Math.max(0,...accs.map(a=>a.syncAt||0));
-    h+=`<div class="hero"><div class="hero-row"><span class="lbl">Gesamtsaldo</span></div>
+    h+=`<button type="button" class="hero hero-btn" data-txall=""><div class="hero-row"><span class="lbl">Gesamtsaldo</span><span class="hero-go">Alle Buchungen ›</span></div>
       <span class="total num" style="color:${total>=0?"var(--ink)":"var(--minus)"}">${money(total)}</span>
-    </div>`;
+    </button>`;
       { const qs=conQuestions(); if(qs.length) h+=conAsk(qs[0],qs.length-1); }
       const grp=(title,list,gid)=>{ if(!list.length) return ""; const sum=list.reduce((x,a)=>x+(a.balance||0),0), open=!collapsed[gid]||sortMode==="acc";
-        return `<div class="acc-grp${open?"":" closed"}"><button type="button" class="acc-gh" data-grp="${gid}" aria-expanded="${open}"><h2>${title}<i class="gchev" aria-hidden="true">›</i></h2><b class="num" style="color:${sum<0?"var(--minus)":"var(--ink)"}">${money(sum)}</b></button><div class="acc-list${sortMode==="acc"?" sorting":""}" data-sortk="acc"${open?"":" hidden"}>${ordered(list,"acc",a=>a.id,(a,b)=>(b.balance||0)-(a.balance||0)).map(a=>{ const t=atypeOf(a);
+        return `<div class="acc-grp${open?"":" closed"}"><button type="button" class="acc-gh" data-grp="${gid}" aria-expanded="${open}"><h2>${title}<i class="gchev" aria-hidden="true">›</i></h2><b class="num" style="color:${sum<0?"var(--minus)":"var(--ink)"}">${money(sum)}</b></button><div class="acc-list${sortMode==="acc"?" sorting":""}" data-sortk="acc"${open?"":" hidden"}>${list.length>1&&sortMode!=="acc"?(()=>{ const ids=new Set(list.map(a=>a.id)), n=Object.values(fin.tx||{}).filter(t=>t&&ids.has(t.acc)).length;
+          return `<button type="button" class="acc-row txall" data-txall="${gid}"><span class="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l2.2-7.1A2 2 0 0 1 8.1 4.5h7.8a2 2 0 0 1 1.9 1.4L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M4 13h4.5l1.2 2.2h4.6l1.2-2.2H20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>${n?`<em class="cnt">${n>99?"99+":n}</em>`:""}</span><span class="m"><b>Alle Buchungen</b></span><span class="v" style="color:${sum<0?"var(--minus)":"var(--ink)"}">${money(sum)}</span><i class="chev">›</i></button>`; })():""}${ordered(list,"acc",a=>a.id,(a,b)=>(b.balance||0)-(a.balance||0)).map(a=>{ const t=atypeOf(a);
           return `<button type="button" class="acc-row" data-acc="${esc(a.id)}" data-sid="${esc(a.id)}"><span class="logo-wrap${OursBank.busyAccs.has(a.id)?" loading":""}">${bankLogo(a)}</span><span class="m"><b>${esc(a.name)}</b><small>${esc([a.bank,ATYPES[t][0],a.iban?maskIban(a.iban):""].filter(Boolean).join(" · "))}</small></span><span class="v" style="color:${(a.balance||0)<0?"var(--minus)":"var(--ink)"}">${a.balance!=null?money(a.balance):"–"}</span>${sortH("acc")||`<i class="chev">›</i>`}</button>`; }).join("")}</div></div>`; };
       if(sortMode==="acc") h+=`<p class="sort-tip">Zum Verschieben am Griff ziehen${ordOf("acc")?` · <button type="button" data-sortreset="acc">Nach Kontostand sortieren</button>`:""}</p>`;
       h+=grp("Tägliche Konten",accs.filter(a=>!ATYPES[atypeOf(a)][1]),"daily")+grp("Sparkonten",accs.filter(a=>ATYPES[atypeOf(a)][1]),"save");
-      h+=`<div class="acc-list"><button type="button" class="acc-row txall" data-txall><span class="ci">🧾</span><span class="m"><b>Alle Umsätze</b><small>${Object.keys(fin.tx||{}).length} Umsätze</small></span><i class="chev">›</i></button></div>`;
       h+=`<div class="acc-list"><button type="button" class="acc-row add" data-fab="bank">+ Konto hinzufügen</button></div>`;
       if(last) h+=`<p class="last-upd">Zuletzt aktualisiert: ${esc(updLabel(last))}${lastNew!=null?` · ${lastNew} ${lastNew===1?"neuer Umsatz":"neue Umsätze"}`:""}</p>`;
   } else {
