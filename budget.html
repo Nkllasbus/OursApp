@@ -1555,7 +1555,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-094708";
+  const APP_VERSION="2026-12-14-095125";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -2826,7 +2826,7 @@ function renderPlan(){
     <button type="button" class="per-nav" data-pback="${back-1}" aria-label="Monat danach"${back===0?" disabled":""}>›</button></div>`;
   if(past){ const ok=Object.keys(B).filter(c=>(ps.byCat[c]||0)<=B[c]).length, tot=Object.keys(B).length, spent=Object.values(ps.byCat).reduce((a,v)=>a+v,0), p=tot?ok/tot:0, col=ok===tot?"var(--plus)":"#c98b4e";
     h+=`<div class="past-sum"><svg viewBox="0 0 70 70" aria-hidden="true"><circle cx="35" cy="35" r="30" fill="none" stroke="var(--surface2)" stroke-width="8"/><circle cx="35" cy="35" r="30" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(p*188.5).toFixed(1)} 188.5" transform="rotate(-90 35 35)"/><text x="35" y="40" text-anchor="middle">${ok}/${tot}</text></svg>
-      <div><small class="ps-m">${esc(periodTitle(si))}</small><b>${!tot?"Keine Budgets in diesem Monat":ok===tot?"Alle Budgets geschafft 🎉":`${ok} von ${tot} Budgets geschafft`}</b><span>Ausgegeben: ${money(spent)}</span>${!(fin.budgetHist||{})[si.start]&&tot?`<small>Verglichen mit deinen heutigen Budgets</small>`:""}</div></div>`; }
+      <div><small class="ps-m">${esc(periodTitle(si))}</small><b>${!tot?"Keine Budgets in diesem Monat":ok===tot?"Alle Budgets geschafft 🎉":`${ok} von ${tot} Budgets geschafft`}</b><span>Ausgegeben: ${money(spent)}</span></div></div>`; }
   const pOpen=!!collapsed.planOpen;
   h+=`<div class="hero plan-hero${pOpen?"":" closed"}"><button type="button" class="plan-gh" data-grp="planOpen" aria-expanded="${pOpen}"><span class="lbl">Zum Einteilen</span><span class="plan-tg">${pOpen?"Weniger":"Details"}<i class="gchev" aria-hidden="true">›</i></span></button>
     <span class="total num">${money(inc.total)}</span>
@@ -2857,12 +2857,12 @@ function periodSheet(){
   openSheet(`<h3>Zeitraum</h3>
     <p class="note">Aktuell: <b>${shortD(si.start)} – ${shortD(si.end)}</b></p>
     <div class="field"><span class="flabel">Monat beginnt am</span><div class="pd-row"><select data-periodday aria-label="Monat beginnt am">${Array.from({length:28},(_,i)=>`<option value="${i+1}"${pd===i+1?" selected":""}>${i+1}.</option>`).join("")}</select><span>${pd===1?"ganzer Kalendermonat":`bis zum ${pd-1}. des nächsten Monats`}</span></div></div>
-    <p class="note">Tipp: auf den Tag deines Gehalts stellen.</p>
+    
     <div class="sheet-actions"><span></span><div class="right"><button class="btn primary" type="button" data-close>Fertig</button></div></div>`);
 }
 function warnSheet(){
   const on=!!(window.OursPush&&OursPush.cats.budget), dev=(()=>{ try{ return localStorage.getItem("ours.push")==="1"; }catch(e){ return false; } })(); sheetCtx={type:"warn"};
-  openSheet(`<h3>🔔 Budget-Warnung</h3><p class="note">Mitteilung, wenn ein Budget zu 80 % und zu 100 % verbraucht ist.</p>
+  openSheet(`<h3>🔔 Budget-Warnung</h3>
     <div class="adj-seg" role="group" aria-label="Warnung"><button type="button" data-warnset="1" aria-pressed="${on}">An</button><button type="button" data-warnset="0" aria-pressed="${!on}">Aus</button></div>
     ${dev?"":`<p class="note">Auf diesem Gerät sind Mitteilungen noch aus: Profilbild → Einstellungen → Mitteilungen.</p>`}
     <div class="sheet-actions"><span></span><div class="right"><button class="btn primary" type="button" data-close>Fertig</button></div></div>`);
@@ -2891,7 +2891,7 @@ function incSheet(id){
   const sug=x?[]:incomeSuggestions(); sheetCtx.sug=sug;
   openSheet(`<h3>${x?"Einnahme":"Weitere Einnahme"}</h3>
     ${sug.length?`<div class="field"><span class="flabel">Vorschläge aus deinen letzten Monaten</span><div class="inc-sug">${sug.map((g,i)=>`<button type="button" class="inc-s" data-incsug="${i}"${g.added||g.inSalary?" disabled":""}><span>${g.salary?"💰":"↘️"} ${esc(g.name)}<small>${g.inSalary?"schon als Gehalt dabei":g.added?"schon hinzugefügt":g.salary?"Gehalt · jeden Monat":`kam in ${g.months} Monaten`}</small></span><b class="num">${money(g.amt)}</b>${g.added||g.inSalary?`<i>✓</i>`:`<i>+</i>`}</button>`).join("")}</div></div>
-    <p class="note">Oder selbst eintragen, z. B. Nebenjob, Kindergeld oder Unterhalt:</p>`:`<p class="note">Zum Beispiel Nebenjob, Kindergeld, Unterhalt oder Geld, das du regelmäßig bekommst. Der Betrag erhöht, was du einteilen kannst.</p>`}
+    <p class="note">Oder selbst eintragen:</p>`:``}
     <div class="field"><span class="flabel">Name</span><input id="incName" maxlength="40" placeholder="z. B. Nebenjob" value="${esc(x&&x.n||"")}" autocomplete="off"></div>
     <label class="amount"><input id="incAmt" inputmode="decimal" placeholder="0" value="${x?(x.a/100).toFixed(2).replace(".",","):""}" aria-label="Betrag"><span>€</span></label>
     <div class="field"><span class="flabel">Wie oft?</span><div class="chips"><button type="button" class="chip" data-incm="1" aria-pressed="${sheetCtx.m}">Jeden Monat</button><button type="button" class="chip" data-incm="0" aria-pressed="${!sheetCtx.m}">Nur diesen Zeitraum</button></div></div>
@@ -3162,7 +3162,6 @@ function txRender(){
       <div class="tx-l"><span>Bezahlt mit</span><b>${esc(merchant(t).proc&&/paypal/i.test(t.name||"")?"PayPal":acc?acc.name:"–")}</b></div>
       <label class="tx-l tx-sw"><span>🔄 Umbuchung</span><input type="checkbox" class="ios-sw" id="txTr"${c.tr?" checked":""}></label>
       ${c.tr&&po?`<div class="tr-box"><div class="tr-r">${(t.amount<0?accRowHtml(acc):accRowHtml(fin.accounts[po.acc]))}<b class="num minus">-${money(Math.abs(t.amount))}</b></div><i class="tr-arrow">↓</i><div class="tr-r">${(t.amount<0?accRowHtml(fin.accounts[po.acc]):accRowHtml(acc))}<b class="num plus">+${money(Math.abs(t.amount))}</b></div></div>`:""}
-      ${c.tr?`<p class="note">Umbuchungen zwischen deinen Konten zählen nicht als Einnahme oder Ausgabe.</p>`:""}
       ${ppHint}
       ${c.tr?"":`<button type="button" class="tx-l tx-catbtn" data-txcat><span>Kategorie</span><b>${catIc(pickerMain(c.cat))}${esc(c.sub||(c.cat==="Gehalt"?"Lohn / Gehalt":c.cat))}<i class="chev">›</i></b></button>`}
       <div class="tx-l tx-note"><span>Notiz</span><textarea id="txNote" rows="1" maxlength="200" placeholder="Notiz hinzufügen">${esc(c.note)}</textarea></div>
@@ -3178,7 +3177,7 @@ function txRender(){
       <div class="tx-l"><span>Typ</span><b>${esc(txType(t))}</b></div>
       ${t.name?`<div class="tx-l"><span>Empfänger laut Bank</span><b class="tx-zweck">${esc(t.name)}</b></div>`:""}</div>
     <div class="tx-card-s"><button type="button" class="tx-l tx-reset" data-txreset><span>Manuelle Änderungen zurücksetzen</span></button>
-      <p class="note" style="padding:0 14px 12px">Entfernt deine Änderungen (Name, Kategorie) an allen Buchungen von „${esc(dn)}“.</p></div>
+      </div>
     <div class="af-foot"><button class="btn primary af-save" type="button" id="txSave">Speichern</button></div>`);
 }
 // Kategorie-Auswahl wie bei Finanzguru: Suche, Hauptkategorien zum Aufklappen, darin die Unterkategorien
@@ -3377,7 +3376,7 @@ function conForm(key){
 function conRender(){
   const c=sheetCtx; if(c.view==="cat") return catPicker(); if(c.view==="newcat") return newCatForm(); if(c.view==="pick") return conPick();
   openSheet(`<h3 class="af-h">${c.key?"Vertrag bearbeiten":"Neuer Vertrag"}</h3>
-    ${c.key?"":`<button type="button" class="ana-card cp-new cf-pick" data-cfpick><span><b>🔎 Aus deinen Abbuchungen wählen</b><small>Eine Abbuchung suchen und als Vertrag markieren</small></span><i class="chev">›</i></button><p class="af-q">Oder selbst eintragen</p>`}
+    ${c.key?"":`<button type="button" class="ana-card cp-new cf-pick" data-cfpick><span><b>🔎 Aus deinen Abbuchungen wählen</b></span><i class="chev">›</i></button><p class="af-q">Oder selbst eintragen</p>`}
     <div class="tx-card-s">
       <div class="tx-l"><span>Name</span><input type="text" id="cfName" maxlength="40" placeholder="z. B. Handyvertrag" value="${esc(c.name)}" autocomplete="off"></div>
       <div class="tx-l"><span>Betrag</span><span class="cf-amt"><input type="text" id="cfAmt" inputmode="decimal" placeholder="0,00" value="${esc(c.amt)}" aria-label="Betrag">€</span></div>
@@ -3398,7 +3397,7 @@ function conPickItems(){
 }
 function conPick(){
   openSheet(`<div class="cp-top"><label class="tx-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><input type="search" id="cfQ" placeholder="Abbuchung suchen …" value="${esc(sheetCtx.pq||"")}" autocomplete="off"></label><button type="button" class="tx-edit" data-cfpickback>Abbrechen</button></div>
-    <p class="note" style="margin:0 2px 8px">Tippe auf eine Abbuchung, um sie als Vertrag zu markieren.</p><div id="cfPickList">${conPickItems()}</div>`);
+    <div id="cfPickList">${conPickItems()}</div>`);
 }
 function markContract(kk){
   const ex=contracts().find(x=>x.key===kk); setConMeta(kk,{ok:true,hidden:null,force:true}); if(window.OursHaptic) OursHaptic();
@@ -3617,7 +3616,7 @@ function anaSheet(id){
   if(id==="avg"){ const avg={}; for(let i=1;i<=nAvg;i++) Object.entries(monthStats(i).byCat).forEach(([c,v])=>avg[c]=(avg[c]||0)+v/nAvg); const l=Object.entries(avg).sort((a,b)=>b[1]-a[1]), t=sum(l.map(x=>x[1])), mx=l[0]?l[0][1]:1;
     sheetCtx={type:"ana"};
     return openSheet(`<h3>Durchschnitt pro Monat</h3><div class="ana-donut">${donutSVG(l.map(([c,v])=>({v,col:catColor(c)})),150,18)}<span><b class="num">${money(Math.round(t))}</b><small>pro Monat</small></span></div>
-      <p class="note" style="text-align:center">aus den letzten ${nAvg>1?nAvg+" abgeschlossenen Monaten":"abgeschlossenen Monat"}</p>
+      
       <div class="hbars">${l.map(([c,v])=>`<p><span>${catIc(c)}${esc(c)}</span><b class="num">${money(Math.round(v))} <small>${pct(v,t)} %</small></b><em><i style="width:${(v/mx*100).toFixed(1)}%;background:${catColor(c)}"></i></em></p>`).join("")}</div>`); }
   if(id==="months"||id==="spend"){ const rows=Array.from({length:12},(_,i)=>monthStats(11-i)).filter((m,i,a)=>m.n||i===a.length-1).map(m=>({label:m.short,in:m.inc,out:m.out,m}));
     const ser=id==="spend"?[{key:"out",col:COL_OUT,n:"Ausgaben"}]:[{key:"in",col:COL_IN,n:"Einnahmen"},{key:"out",col:COL_OUT,n:"Ausgaben"}];
@@ -3629,7 +3628,7 @@ function anaSheet(id){
     return openSheet(`<h3>Entwicklung deines Vermögens</h3><span class="big-amt" id="wRead">${money(tot)}</span><p class="note" id="wDate"><span class="${tr>=0?"pos":"neg"}">${tr>=0?"▲":"▼"} ${money(Math.abs(tr))}</span> seit ${ws.length?fromIso(ws[0].d).toLocaleDateString("de-DE"):"–"}</p>
       <div class="adj-seg" style="grid-template-columns:repeat(4,1fr)">${[[30,"1 M"],[90,"3 M"],[180,"6 M"],[365,"1 J"]].map(([d,l])=>`<button type="button" data-wrange="${d}" aria-pressed="${days===d}">${l}</button>`).join("")}</div>
       <div class="ana-line" data-pts='${esc(JSON.stringify(ws.map(p=>[p.d,p.v])))}'>${lineSVG(ws,320,170,undefined,{id:"wSvg"})}</div>
-      <p class="note">Berechnet aus deinen heutigen Kontoständen und den Umsätzen davor. Konten ohne Umsätze (z.B. Depots) zählen mit ihrem heutigen Stand.</p>`); }
+      `); }
   if(id==="dist"){ const accs=Object.values(fin.accounts||{}), tot=sum(accs.map(a=>Math.max(0,a.balance||0)));
     const grp=ACC_GRP.map(([n,f,col])=>({n,col,list:accs.filter(f),v:sum(accs.filter(f).map(a=>Math.max(0,a.balance||0)))})).filter(g=>g.list.length);
     sheetCtx={type:"ana"};
@@ -3639,7 +3638,7 @@ function anaSheet(id){
     const avg=(()=>{ let s=0; for(let i=1;i<=nAvg;i++) s+=monthStats(i).out; return s/nAvg; })(), goal=(fin.meta&&fin.meta.emergency)||Math.round(avg*3/10000)*10000||300000;
     sheetCtx={type:"emerg"};
     return openSheet(`<h3>Notgroschen</h3><span class="big-amt">${money(liquid)}</span><p class="note">von ${money(goal)} · ${Math.min(100,pct(liquid,goal))} %</p>
-      <p class="note">Geld, an das du sofort kommst (Girokonten, Tagesgeld, Sparkonten) – ohne Depots. Empfohlen sind 3 bis 6 Monatsausgaben, bei dir etwa ${money(Math.round(avg*3))} bis ${money(Math.round(avg*6))}.</p>
+      <p class="note">Empfohlen: ${money(Math.round(avg*3))} – ${money(Math.round(avg*6))} (3–6 Monatsausgaben)</p>
       <div class="field"><span class="flabel">Dein Ziel</span><label class="amount"><input id="emGoal" inputmode="decimal" value="${(goal/100).toFixed(0)}"><span>€</span></label>
         <div class="chips">${[3,6].map(k=>`<button type="button" class="chip" data-emk="${Math.round(avg*k/10000)*100}">${k} Monatsausgaben</button>`).join("")}</div></div>
       <div class="sheet-actions"><span></span><div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="emSave">Speichern</button></div></div>`); }
@@ -3728,16 +3727,16 @@ function accSheet(id){
   openSheet(`<h3 class="acc-h">${bankLogo(a)}${esc(a.name)}</h3><span class="big-amt">${a.balance!=null?money(a.balance):"–"}</span>
     <div class="kv"><span>Herkunft</span><b>${a.src==="eb"?`Bank verbunden (${esc(a.bank||"")})`:a.src==="csv"?"CSV-Import":"Manuell"}</b>${a.iban?`<span>IBAN</span><b>${esc(maskIban(a.iban))}</b>`:""}<span>Umsätze</span><b>${n}</b>${a.syncAt?`<span>Aktualisiert</span><b>${ago(a.syncAt)}</b>`:""}${s&&s.validUntil?`<span>Freigabe bis</span><b>${new Date(s.validUntil).toLocaleDateString("de-DE")}</b>`:""}</div>
     <div class="field"><span class="flabel">Name</span><input type="text" id="accName" maxlength="40" value="${esc(a.name)}"></div>
-    ${a.src!=="eb"?`<div class="field"><span class="flabel">Bank</span><input type="text" id="accBank" maxlength="40" value="${esc(a.bank||"")}" placeholder="z.B. Sparkasse, Deka, Trade Republic" list="bankNames"><datalist id="bankNames">${[...new Set(Object.values(fin.accounts||{}).map(x=>x&&x.bank).filter(Boolean))].map(b=>`<option value="${esc(b)}">`).join("")}</datalist><p class="note">Für das richtige Logo.</p></div><div class="field"><span class="flabel">Kontostand</span><label class="amount"><input id="accBal" inputmode="decimal" value="${a.balance!=null?(a.balance/100).toFixed(2).replace(".",","):""}" placeholder="0,00"><span>€</span></label></div>
+    ${a.src!=="eb"?`<div class="field"><span class="flabel">Bank</span><input type="text" id="accBank" maxlength="40" value="${esc(a.bank||"")}" placeholder="z.B. Sparkasse, Deka, Trade Republic" list="bankNames"><datalist id="bankNames">${[...new Set(Object.values(fin.accounts||{}).map(x=>x&&x.bank).filter(Boolean))].map(b=>`<option value="${esc(b)}">`).join("")}</datalist></div><div class="field"><span class="flabel">Kontostand</span><label class="amount"><input id="accBal" inputmode="decimal" value="${a.balance!=null?(a.balance/100).toFixed(2).replace(".",","):""}" placeholder="0,00"><span>€</span></label></div>
 `:""}
-    <div class="field"><span class="flabel">Kontoart</span><div class="chips">${Object.entries(ATYPES).map(([k,[l]])=>`<button type="button" class="chip" data-atype="${k}" aria-pressed="${atypeOf(a)===k}">${l}</button>`).join("")}</div><p class="note">Tägliche Konten: Girokonto, Wallet, Kreditkarte, Bargeld. Sparkonten: Tagesgeld, Sparkonto, Depot.</p></div>
+    <div class="field"><span class="flabel">Kontoart</span><div class="chips">${Object.entries(ATYPES).map(([k,[l]])=>`<button type="button" class="chip" data-atype="${k}" aria-pressed="${atypeOf(a)===k}">${l}</button>`).join("")}</div></div>
     <div class="sheet-actions"><button class="del" type="button" id="accDel">${a.src==="eb"?"Verbindung trennen":"Konto löschen"}</button><div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="accSave">Speichern</button></div></div>`);
 }
 function manualAccSheet(){
   sheetCtx={type:"newacc",kind:"depot"};
-  openSheet(`<h3>Konto manuell anlegen</h3><p class="note">Für alles, was sich nicht verbinden lässt – zum Beispiel dein Trade-Republic-Depot oder Bargeld. Den Stand passt du ab und zu selbst an.</p>
+  openSheet(`<h3>Konto manuell anlegen</h3>
     <div class="field"><span class="flabel">Name</span><input type="text" id="naName" maxlength="40" placeholder="z.B. Trade Republic Depot"></div>
-    <div class="field"><span class="flabel">Bank <small>(für das Logo)</small></span><input type="text" id="naBank" maxlength="40" placeholder="z.B. Sparkasse, Deka, Trade Republic"></div>
+    <div class="field"><span class="flabel">Bank</span><input type="text" id="naBank" maxlength="40" placeholder="z.B. Sparkasse, Deka, Trade Republic"></div>
     <div class="field"><span class="flabel">Art</span><div class="chips" id="naKinds">${[["depot","Depot"],["bank","Konto"],["cash","Bargeld"]].map(([k,l])=>`<button type="button" class="chip" data-nakind="${k}" aria-pressed="${k==="depot"}">${l}</button>`).join("")}</div></div>
     <div class="field"><span class="flabel">Aktueller Stand</span><label class="amount"><input id="naBal" inputmode="decimal" placeholder="0,00"><span>€</span></label></div>
     <div class="sheet-actions"><span></span><div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="naSave">Anlegen</button></div></div>`);

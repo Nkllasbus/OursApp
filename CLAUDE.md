@@ -9,6 +9,7 @@ Ours ist eine private Web-App für ein Paar bzw. eine WG (Niklas, GitHub `Nkllas
 - Firebase-Regeln und Cloudflare-Worker kann Claude nicht selbst ändern: Datei an Niklas geben, er fügt sie ein.
 - **Niemals** API-Schlüssel, den Enable-Banking-Schlüssel (.pem), `FIN_SECRET` oder Client-Secrets im Chat oder auf GitHub. Sie gehören nur in die Cloudflare-Secrets. Bank-PINs/Passwörter werden nirgends gespeichert.
 - Niklas möchte Schritt-für-Schritt-Anleitungen: immer nur den nächsten Schritt geben, wenn er „gib mir den nächsten Schritt“ sagt.
+- Wenig Text: kleine Erklärungen/Hinweistexte weglassen, nur wenn wirklich nötig.
 - Design: konsequent Apple-Stil (iOS 26: helle Systemfarben, große Titel, Kapsel-Knöpfe, Segmented Controls, schwebende Glas-Leiste, Sheets von unten, Haptik). **Vorerst nur ein heller Modus** – den Dunkelmodus machen wir später wieder.
 
 ## Arbeitsweise seit 14.12.2026: Die Webseite ist die App
