@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Übungen animiert – Test</title>
+<style>
+:root{--bg:#f2f2f7;--cell:#fff;--ink:#000;--muted:#6c6c70;--tint:#5a5bb8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:max(16px,env(safe-area-inset-top)) 16px 40px}
+h1{font-size:32px;margin:8px 0 14px;letter-spacing:-.02em}
+.seg{display:flex;background:rgba(118,118,128,.12);border-radius:10px;padding:2px;margin-bottom:16px}
+.seg button{flex:1;border:0;background:none;font:inherit;font-size:14px;font-weight:600;padding:8px;border-radius:8px;color:var(--ink);cursor:pointer}
+.seg button[aria-pressed="true"]{background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;max-width:640px}
+@media (min-width:560px){.grid{grid-template-columns:repeat(3,1fr)}}
+.card{background:var(--cell);border-radius:18px;padding:10px 10px 12px;display:flex;flex-direction:column;gap:6px}
+.card svg{width:100%;aspect-ratio:50/49;background:#f7f7fa;border-radius:12px;display:block}
+.card b{font-size:15px}.card small{color:var(--muted);font-size:13px;margin-top:-4px}
+.list{max-width:640px;margin-top:22px;background:var(--cell);border-radius:18px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:10px 12px}
+.row+.row{border-top:.5px solid #e5e5ea}
+.row svg{width:56px;height:46px;border-radius:10px;background:#f7f7fa;flex:none}
+.row b{font-size:16px;display:block}.row small{color:var(--muted);font-size:14px}
+.sec{font-size:13px;font-weight:600;color:var(--tint);text-transform:uppercase;letter-spacing:.03em;margin:22px 4px 8px}
+</style>
+</head>
+<body>
+<h1>Übungen animiert</h1>
+<div class="seg" role="group"><button type="button" data-st="stick" aria-pressed="true">Strichmännchen</button><button type="button" data-st="doe" aria-pressed="false">Hirschkuh</button></div>
+<div class="grid" id="grid"></div>
+<p class="sec">So in der Liste</p>
+<div class="list" id="list"></div>
+<script>
+/* Animierte Übungsfiguren: Seitenansicht, Gelenke per Zwei-Knochen-Rechnung (Füße/Hände bleiben, wo sie hingehören),
+   zwei Haltungen A und B, weich hin und her. Stile: Strichmännchen oder Hirschkuh. */
+const L={tor:30,ua:15,fa:14,th:19,sh:19};
+const dir=a=>{ const r=a*Math.PI/180; return [Math.sin(r),-Math.cos(r)]; };
+const add=(p,a,l)=>{ const d=dir(a); return [p[0]+d[0]*l,p[1]+d[1]*l]; };
+function ik(A,T,l1,l2,pick){
+  let dx=T[0]-A[0], dy=T[1]-A[1], d=Math.hypot(dx,dy); d=Math.min(Math.max(d,Math.abs(l1-l2)+.01),l1+l2-.01);
+  const th=Math.atan2(dy,dx), a=Math.acos((l1*l1+d*d-l2*l2)/(2*l1*d));
+  const c=[1,-1].map(s=>[A[0]+l1*Math.cos(th+s*a),A[1]+l1*Math.sin(th+s*a)]);
+  const k={f:(p,q)=>q[0]-p[0],b:(p,q)=>p[0]-q[0],u:(p,q)=>p[1]-q[1],d:(p,q)=>q[1]-p[1]}[pick];
+  return k(c[0],c[1])>0?c[1]:c[0];
+}
+const BENCH='<rect x="26" y="63" width="56" height="5" rx="2.5" fill="#c7c7cc"/><rect x="32" y="68" width="4" height="24" fill="#d1d1d6"/><rect x="72" y="68" width="4" height="24" fill="#d1d1d6"/>';
+const PULL='<rect x="36" y="11" width="48" height="3" rx="1.5" fill="#8e8e93"/>';
+// Haltungen: hip, tor (Rumpf-Winkel, 0 = senkrecht, 90 = nach vorn), hand (absolut oder relativ zur Schulter: hr), Füße (absolut oder relativ zur Hüfte: fr)
+const EX=[
+  {n:"Kniebeuge",s:"Beine · Po",tool:"bar",knee:"f",elb:"d",A:{hip:[60,55],tor:4,hr:[-7,1],foot:[[64,92],[60,92]]},B:{hip:[47,73],tor:40,hr:[-7,1],foot:[[64,92],[60,92]]}},
+  {n:"Bankdrücken",s:"Brust · Trizeps",tool:"bar",scene:BENCH,knee:"u",elb:"d",A:{hip:[68,59],tor:272,hr:[1,-5],foot:[[90,92],[86,92]]},B:{hip:[68,59],tor:272,hr:[0,-28],foot:[[90,92],[86,92]]}},
+  {n:"Kreuzheben",s:"Rücken · Beine",tool:"bar",knee:"f",elb:"f",A:{hip:[57,55],tor:2,hand:[60,54],foot:[[64,92],[60,92]]},B:{hip:[46,69],tor:68,hand:[73,84],foot:[[64,92],[60,92]]}},
+  {n:"Bizepscurls",s:"Bizeps",tool:"db",knee:"f",elb:"d",A:{hip:[60,55],tor:0,hand:[62,53],foot:[[63,92],[59,92]]},B:{hip:[60,55],tor:0,hand:[68,30],foot:[[63,92],[59,92]]}},
+  {n:"Schulterdrücken",s:"Schultern",tool:"db",knee:"f",elb:"f",A:{hip:[60,55],tor:0,hr:[5,-1],foot:[[63,92],[59,92]]},B:{hip:[60,55],tor:0,hr:[2,-27],foot:[[63,92],[59,92]]}},
+  {n:"Liegestütze",s:"Brust · Arme",knee:"u",elb:"b",A:{hip:[50,71],tor:76,hand:[80,91],foot:[[16,91],[18,91]]},B:{hip:[50,81],tor:86,hand:[80,91],foot:[[16,91],[18,91]]}},
+  {n:"Ausfallschritte",s:"Beine · Po",knee:["f","d"],elb:"d",A:{hip:[60,55],tor:0,hr:[1,27],foot:[[78,92],[42,92]]},B:{hip:[60,71],tor:0,hr:[1,27],foot:[[78,92],[42,92]]}},
+  {n:"Klimmzüge",s:"Rücken · Bizeps",scene:PULL,knee:"b",elb:"f",A:{hip:[58,73],tor:2,hand:[61,14],fr:[[-4,34],[-7,33]]},B:{hip:[57,47],tor:4,hand:[61,14],fr:[[-4,34],[-7,33]]}},
+];
+const lerp=(a,b,t)=>a+(b-a)*t, lp=(a,b,t)=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t)];
+function pose(e,t){ const A=e.A,B=e.B, hip=lp(A.hip,B.hip,t), tor=lerp(A.tor,B.tor,t), sh=add(hip,tor,L.tor);
+  const hand=A.hand?lp(A.hand,B.hand,t):lp([sh[0]+A.hr[0],sh[1]+A.hr[1]],[sh[0]+B.hr[0],sh[1]+B.hr[1]],t);
+  const feet=[0,1].map(i=>A.foot?lp(A.foot[i],B.foot[i],t):[hip[0]+lerp(A.fr[i][0],B.fr[i][0],t),hip[1]+lerp(A.fr[i][1],B.fr[i][1],t)]);
+  const kd=Array.isArray(e.knee)?e.knee:[e.knee,e.knee];
+  const knees=feet.map((f,i)=>ik(hip,f,L.th,L.sh,kd[i]));
+  const hand2=[hand[0]-2,hand[1]+.5], elb=ik(sh,hand,L.ua,L.fa,e.elb), elb2=ik(sh,hand2,L.ua,L.fa,e.elb);
+  return {hip,tor,sh,hand,hand2,elb,elb2,feet,knees}; }
+const ln=(a,b,c,w)=>`<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+function tool(e,h){ if(e.tool==="bar") return `<circle cx="${h[0].toFixed(1)}" cy="${h[1].toFixed(1)}" r="8" fill="#3a3a3c"/><circle cx="${h[0].toFixed(1)}" cy="${h[1].toFixed(1)}" r="2" fill="#aeaeb2"/>`;
+  if(e.tool==="db") return `<rect x="${(h[0]-5).toFixed(1)}" y="${(h[1]-2.5).toFixed(1)}" width="10" height="5" rx="2" fill="#3a3a3c"/>`; return ""; }
+function draw(e,t,st){
+  const p=pose(e,t), head=add(p.sh,p.tor,st==="doe"?11:10);
+  let s=`<line x1="4" y1="92.5" x2="116" y2="92.5" stroke="#e5e5ea" stroke-width="1"/>`+(e.scene||"");
+  if(st==="stick"){
+    const C="#1c1c1e", F="#aeaeb2";
+    s+=ln(p.sh,p.elb2,F,3)+ln(p.elb2,p.hand2,F,3)+ln(p.hip,p.knees[1],F,3.2)+ln(p.knees[1],p.feet[1],F,3.2);
+    s+=ln(p.hip,p.sh,C,3.4)+ln(p.hip,p.knees[0],C,3.2)+ln(p.knees[0],p.feet[0],C,3.2)+ln(p.sh,p.elb,C,3)+ln(p.elb,p.hand,C,3);
+    s+=`<circle cx="${head[0].toFixed(1)}" cy="${head[1].toFixed(1)}" r="7" fill="#fff" stroke="${C}" stroke-width="3"/>`;
+    s+=tool(e,p.hand);
+  }else{
+    const B="#c98a50", D="#a86a38", H="#4a2f1e";
+    s+=ln(p.sh,p.elb2,D,5)+ln(p.elb2,p.hand2,D,5)+ln(p.hip,p.knees[1],D,6)+ln(p.knees[1],p.feet[1],D,5.5);
+    s+=`<circle cx="${p.feet[1][0].toFixed(1)}" cy="${p.feet[1][1].toFixed(1)}" r="2.6" fill="${H}"/>`;
+    s+=ln(p.hip,p.sh,B,13);
+    const mid=lp(p.hip,p.sh,.45), side=dir(p.tor+90); s+=`<circle cx="${(mid[0]+side[0]*2.5).toFixed(1)}" cy="${(mid[1]+side[1]*2.5).toFixed(1)}" r="4.5" fill="#f7e6d1"/>`;
+    s+=ln(p.hip,p.knees[0],B,6.5)+ln(p.knees[0],p.feet[0],B,6)+`<circle cx="${p.feet[0][0].toFixed(1)}" cy="${p.feet[0][1].toFixed(1)}" r="2.8" fill="${H}"/>`;
+    s+=`<g transform="translate(${head[0].toFixed(1)} ${head[1].toFixed(1)}) rotate(${(p.tor>180?p.tor-360:p.tor*.5).toFixed(1)})">
+      <ellipse cx="-6" cy="-9" rx="3" ry="7" fill="${D}" transform="rotate(-35 -6 -9)"/><ellipse cx="5" cy="-10" rx="3" ry="7" fill="${D}" transform="rotate(30 5 -10)"/>
+      <circle r="9" fill="${B}"/><path d="M-9 -3 Q0 -8 9 -3 L9 0 Q0 -5 -9 0Z" fill="#d23b3b"/>
+      <ellipse cx="6" cy="3" rx="4.5" ry="3.4" fill="#f7e6d1"/><circle cx="9.5" cy="2" r="1.6" fill="#2d1b12"/><circle cx="3" cy="-1" r="1.5" fill="#2a1a10"/></g>`;
+    s+=ln(p.sh,p.elb,B,5.5)+ln(p.elb,p.hand,B,5.5)+`<circle cx="${p.hand[0].toFixed(1)}" cy="${p.hand[1].toFixed(1)}" r="2.4" fill="${H}"/>`;
+    s+=tool(e,p.hand);
+  }
+  return s;
+}
+let style="stick";
+const grid=document.getElementById("grid"), list=document.getElementById("list");
+grid.innerHTML=EX.map((e,i)=>`<div class="card"><svg viewBox="10 -4 100 98" data-i="${i}"></svg><b>${e.n}</b><small>${e.s}</small></div>`).join("");
+list.innerHTML=EX.slice(0,4).map((e,i)=>`<div class="row"><svg viewBox="8 -4 104 98" data-i="${i}"></svg><span><b>${e.n}</b><small>3 × 10</small></span></div>`).join("");
+const svgs=[...document.querySelectorAll("svg[data-i]")];
+const ease=x=>(1-Math.cos(x*Math.PI*2))/2;
+function tick(now){ svgs.forEach(el=>{ const i=+el.dataset.i, e=EX[i], per=e.n==="Liegestütze"?2000:2600; el.innerHTML=draw(e,ease((now/per+i*.13)%1),style); }); requestAnimationFrame(tick); }
+requestAnimationFrame(tick);
+document.querySelectorAll("[data-st]").forEach(b=>b.onclick=()=>{ style=b.dataset.st; document.querySelectorAll("[data-st]").forEach(x=>x.setAttribute("aria-pressed",x===b)); });
+</script>
+</body>
+</html>
