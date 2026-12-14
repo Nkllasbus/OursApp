@@ -829,7 +829,7 @@ header.fire .wordmark{text-shadow:0 0 18px rgba(255,150,60,.55)}
   :root:root:root[data-hig-page="index"]{--tint:#d04d66}
   :root:root:root[data-hig-page="rezepte"]{--tint:#d98e30}
   :root:root:root[data-hig-page="haushalt"]{--tint:#9a60bd}
-  :root:root:root[data-hig-page="budget"]{--tint:#3e9e60}
+  :root:root:root[data-hig-page="budget"]{--tint:#7d1426}
   :root:root:root[data-hig-page="gym"]{--tint:#5a5bb8}
   :root:root:root[data-hig-page="kalender"]{--tint:#cf4b42;--bg:#ffffff;--surface2:#f2f2f7}
   :root:root:root[data-hig-page="reise"]{--tint:#25a199}
@@ -1377,7 +1377,7 @@ window.OursPush=(function(){
   const GRID = [
     {type:"recipes",file:"rezepte.html",label:"Rezepte",color:"#d98e30",ic:"🍝"},
     {type:"chores",file:"haushalt.html",label:"Haushalt",color:"#9a60bd",ic:"🧹"},
-    {type:"budget",file:"budget.html",label:"Budget",color:"#3e9e60",ic:"💶"},
+    {type:"budget",file:"budget.html",label:"Finanzen",color:"#7d1426",ic:"💶"},
     {type:"gym",file:"gym.html",label:"Gym",color:"#5a5bb8",ic:"🏋️"},
     {type:"calendar",file:"kalender.html",label:"Kalender",color:"#cf4b42",ic:"📅"},
     {type:"trips",file:"reise.html",label:"Reisen",color:"#25a199",ic:"✈️"},
@@ -1388,7 +1388,7 @@ window.OursPush=(function(){
     {label:"Aufgabe",href:"haushalt.html?neu=1",color:"#9a60bd",ic:"🧹"},
     {label:"Rezept",href:"rezepte.html?neu=1",color:"#d98e30",ic:"🍝"},
     {label:"Training",href:"gym.html?neu=1",color:"#5a5bb8",ic:"🏋️"},
-    {label:"Ausgabe",href:"budget.html?neu=1",color:"#3e9e60",ic:"💶"},
+    {label:"Ausgabe",href:"budget.html?neu=1",color:"#7d1426",ic:"💶"},
     {label:"Reise",href:"reise.html?neu=1",color:"#25a199",ic:"✈️"},
   ];
   // Symbole der Leiste unten: Umriss, aktiv ausgefüllt
@@ -1413,14 +1413,14 @@ window.OursPush=(function(){
     {type:"chores",  file:"haushalt.html", label:"Haushalt",  color:"#9a60bd", noun:"Haushalt",
      empty:"Noch kein Haushalt", hint:"Leg einen Haushalt an und lad deine Mitbewohner ein.",
      keys:["chores","choreLog","members","rooms","people"]},
-    {type:"budget",  file:"budget.html",   label:"Budget",    color:"#3e9e60", noun:"Budget",
-     empty:"Noch kein Budget", hint:"Dein Budget ist privat. Später kannst du jemanden dazuholen, zum Beispiel deine Freundin oder deinen Freund.",
+    {type:"budget",  file:"budget.html",   label:"Finanzen",  color:"#7d1426", noun:"Budget",
+     empty:"Noch keine Finanzen", hint:"Deine Finanzen sind privat. Später kannst du jemanden dazuholen, zum Beispiel deine Freundin oder deinen Freund.",
      keys:null},
     {type:"gym",     file:"gym.html",      label:"Gym", color:"#5a5bb8", noun:"Trainingsplan",
      empty:"Noch kein Trainingsplan", hint:"Leg deinen Plan an: Übungen nach Muskelgruppen und ein Wochenplan. Später kannst du deinen Trainingspartner dazuholen.",
      keys:[]},
     {type:"calendar",file:"kalender.html", label:"Kalender", color:"#cf4b42", noun:"Kalender",
-     empty:"Noch kein Kalender", hint:"Leg einen Kalender an und lad deine Freundin oder deinen Freund ein. Ihr seht und bearbeitet dieselben Termine. Gym und Budget kommen automatisch dazu – die siehst nur du.",
+     empty:"Noch kein Kalender", hint:"Leg einen Kalender an und lad deine Freundin oder deinen Freund ein. Ihr seht und bearbeitet dieselben Termine. Gym und Finanzen kommen automatisch dazu – die siehst nur du.",
      keys:["events"]},
     {type:"trips",   file:"reise.html",    label:"Reisen", color:"#25a199", noun:"Reiseplanung",
      empty:"Noch keine Reiseplanung", hint:"Leg eine Reiseplanung an und lad deine Freundin oder deinen Freund ein. Ihr plant zusammen: Packliste, Ablauf, Buchungen und Kosten.",
@@ -1667,7 +1667,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-13-235654";
+  const APP_VERSION="2026-12-14-001427";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -1944,7 +1944,7 @@ window.OursPush=(function(){
     // Direkt-Links für Kurzbefehle und Siri
     function linksView(){
       const base=location.href.replace(/[#?].*$/,"").replace(/[^/]*$/,"");
-      const L=[["☀️","Heute","home.html#heute"],["📅","Neuer Termin","kalender.html?neu=1"],["✈️","Aktuelle Reise","reise.html?jetzt=1"],["🧳","Neue Reise","reise.html?neu=1"],["🏋️","Training","gym.html"],["💶","Budget","budget.html"],["🧹","Haushalt","haushalt.html"]];
+      const L=[["☀️","Heute","home.html#heute"],["📅","Neuer Termin","kalender.html?neu=1"],["✈️","Aktuelle Reise","reise.html?jetzt=1"],["🧳","Neue Reise","reise.html?neu=1"],["🏋️","Training","gym.html"],["💶","Finanzen","budget.html"],["🧹","Haushalt","haushalt.html"]];
       show("Kurzbefehle & Siri","",`<p class="auth-note">So legst du einen Kurzbefehl an:<br>1. App <b>Kurzbefehle</b> öffnen → <b>+</b><br>2. Aktion <b>„URL öffnen“</b> wählen und einen Link unten einfügen<br>3. Oben einen Namen geben, z. B. „Neuer Termin“<br>Dann reicht „Hey Siri, Neuer Termin“. Über <b>Teilen → Zum Home-Bildschirm</b> oder als Widget hast du ihn mit einem Tipp.</p>
         ${L.map(([e,l,p],i)=>`<div class="auth-sw row"><span>${e} ${l}<small style="word-break:break-all">${esc(base+p)}</small></span><button type="button" class="auth-mini alt" data-copy="${esc(base+p)}">Kopieren</button></div>`).join("")}
         <p class="auth-note">Profi-Tipp: <b>kalender.html?neu=1&amp;titel=Zahnarzt&amp;datum=2026-12-01</b> füllt Titel und Datum schon aus. Mit „Nach Eingabe fragen“ in Kurzbefehle kann Siri dich nach dem Titel fragen.<br>Hinweis: Kurzbefehle öffnen Links in Safari. Dort musst du dich einmal anmelden.</p>
@@ -2021,7 +2021,7 @@ window.OursPush=(function(){
         .sort((a,b)=>(b.own-a.own)||(a.id===user.uid?-1:b.id===user.uid?1:0));
       const nInv=Object.keys(invites).length;
       show(`Personen bei ${PAGE.label}`,
-        PAGE.type==="gym"?"Nur du kannst deinen Gymplan bearbeiten.":PAGE.type==="budget"&&ids.length<=1?"Im Moment siehst nur du dein Budget.":`${ids.length} ${ids.length===1?"Person sieht":"Personen sehen"} diese ${PAGE.noun}.`,
+        PAGE.type==="gym"?"Nur du kannst deinen Gymplan bearbeiten.":PAGE.type==="budget"&&ids.length<=1?"Im Moment siehst nur du deine Finanzen.":`${ids.length} ${ids.length===1?"Person sieht":"Personen sehen"} diese ${PAGE.noun}.`,
         `<ul class="auth-people">${list.map(p=>`<li>${avatar(p.id,p.name,30)}
             <span class="nm"><b>${esc(p.name)}${p.id===user.uid?" (du)":""}</b><small>${p.own?(type==="recipes"&&ids.length>1?"Besitzer":"Hat die Liste angelegt"):esc(p.mail)}</small></span>
             ${owner&&p.id!==user.uid?`<button type="button" class="rm${rmConfirm===p.id?" sure":""}" data-rm="${esc(p.id)}">${rmConfirm===p.id?"Entfernen?":"Entfernen"}</button>`:""}</li>`).join("")}</ul>
@@ -2328,7 +2328,7 @@ window.OursPush=(function(){
         <p class="auth-note">${esc(PAGE.hint)}</p>
         ${oldCode?`<label class="auth-check"><input type="checkbox" id="setMig" checked> Bisherige ${esc(PAGE.label)} von diesem Gerät übernehmen</label>`:""}
         <p class="auth-msg" id="authMsg" hidden></p>
-        <button class="auth-btn" type="button" id="setNew">${PAGE.type==="chores"?"Neuen Haushalt anlegen":PAGE.type==="budget"?"Budget anlegen":`${esc(PAGE.noun)} anlegen`}</button>
+        <button class="auth-btn" type="button" id="setNew">${PAGE.type==="chores"?"Neuen Haushalt anlegen":PAGE.type==="budget"?"Finanzen anlegen":`${esc(PAGE.noun)} anlegen`}</button>
         <p class="auth-note">Hat dich jemand eingeladen? Dann öffne einfach den Einladungslink.</p>
       </div>`;
       setupEl.hidden=false;
