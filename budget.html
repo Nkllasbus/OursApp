@@ -236,6 +236,27 @@ header{border-bottom:0!important}
 #sortTop[hidden]{display:none}
 #sortTop svg{width:22px;height:22px}
 #sortTop.on{background:var(--tint,var(--accent));color:#fff;padding:0 14px}
+.tx-top{display:flex;margin:-4px 0 -6px}
+.tx-back{border:0;background:none;padding:4px 0;font:inherit;font-size:1rem;font-weight:600;color:var(--tint,var(--accent));cursor:pointer}
+.tx-search{display:flex;align-items:center;gap:8px;background:rgba(118,118,128,.12);border-radius:12px;padding:0 12px;height:40px;color:var(--muted)}
+.tx-search svg{width:18px;height:18px;flex:none}
+.tx-search input,#list .tx-search input#txQ{flex:1;-webkit-appearance:none;appearance:none;border-radius:0!important;height:auto!important;border:0!important;background:transparent!important;outline:0;font:inherit;font-size:1rem;color:var(--ink);padding:0!important;min-width:0;box-shadow:none!important}
+.tx-accs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
+.tx-accs::-webkit-scrollbar{display:none}
+.tx-accs .chip{white-space:nowrap;flex:none}
+.tx-dh{display:flex;justify-content:space-between;align-items:baseline;margin:6px 4px -4px;font-size:.82rem;color:var(--muted);font-weight:600}
+.tx-dh b{font-weight:600}
+#txItems{display:flex;flex-direction:column;gap:12px}
+ul.tx-card{gap:0;background:var(--surface);border-radius:14px;overflow:hidden;box-shadow:0 1px 2px var(--shadow)}
+ul.tx-card .row{border:0;border-radius:0;background:none;padding:11px 14px}
+ul.tx-card li+li .row{box-shadow:inset 58px 0 0 var(--surface),inset 0 .5px 0 var(--line)}
+.ico{position:relative;overflow:hidden}
+.ico img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;padding:4px;border-radius:inherit}
+.row .main{flex:1;min-width:0;display:flex;flex-direction:column}
+.row .main b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.row .main small{color:var(--muted);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.ex{opacity:.55}
+.txall .ci{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-size:1.1rem;background:var(--surface2)}
 .sort-btn{border:0;background:none;color:var(--tint,var(--accent));font:inherit;font-size:.9rem;font-weight:600;padding:4px 2px;cursor:pointer;margin-left:auto}
 .sec-head .sort-btn{align-self:center}
 .sort-bar{display:flex;align-items:center;gap:8px;margin:-4px 4px 0;font-size:.8rem;color:var(--muted)}
@@ -2304,9 +2325,43 @@ function atypeOf(a){
 const TABS=[{id:"overview",label:"Übersicht",ic:"overview"},{id:"contracts",label:"Verträge",ic:"contracts"},{id:"budgets",label:"Budgets",ic:"budgets"},{id:"analysis",label:"Analyse",ic:"analysis"}];
 window.OursTabs={items:TABS,current:"overview"};
 let tab="overview";
-addEventListener("ours-tab",e=>{ tab=e.detail; sortMode=null; $("#list").scrollTop=0; render(); });
+addEventListener("ours-tab",e=>{ if(e.detail===tab&&txView){ txView=false; } tab=e.detail; sortMode=null; $("#list").scrollTop=0; render(); });
 /* Eigene Reihenfolge (Konten, Verträge, Kategorien): fin.meta.order.{acc,con,cat} = [Schlüssel …] */
 let sortMode=null;
+/* Alle Umsätze (Unterseite der Übersicht): Suche, Filter nach Konto, nach Tagen gruppiert */
+let txView=false, txQ="", txAcc="", txLimit=150;
+function txFiltered(){
+  const q=txQ.trim().toLowerCase();
+  return allTx().filter(t=>t&&t.date&&(!txAcc||t.acc===txAcc)&&(!q||`${displayName(t)} ${t.name||""} ${t.text||""} ${catOfC(t)} ${(t.amount/100).toFixed(2).replace(".",",")}`.toLowerCase().includes(q)))
+    .sort((a,b)=>b.date.localeCompare(a.date)||(b.pending?1:0)-(a.pending?1:0));
+}
+function dayLabel(d){ const t=new Date(); t.setHours(0,0,0,0); const x=fromIso(d), n=Math.round((t-x)/864e5);
+  return n===0?"Heute":n===1?"Gestern":x.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",...(x.getFullYear()!==t.getFullYear()?{year:"numeric"}:{})}); }
+function txItems(){
+  const list=txFiltered(), many=Object.keys(fin.accounts||{}).length>1; if(!list.length) return `<div class="empty">${txQ?"Nichts gefunden.":"Noch keine Umsätze."}</div>`;
+  let h="", last="", sum=0, part=[];
+  const flush=()=>{ if(!last) return; h+=`<div class="tx-dh"><span>${esc(dayLabel(last))}</span><b class="num">${sum>0?"+":""}${money(sum)}</b></div><ul class="tx-card">${part.join("")}</ul>`; };
+  list.slice(0,txLimit).forEach(t=>{ if(t.date!==last){ flush(); last=t.date; sum=0; part=[]; } if(!t.ex) sum+=t.amount; part.push(txRow(t,many)); }); flush();
+  if(list.length>txLimit) h+=`<div class="plan-add"><button class="add" type="button" data-txmore>Weitere ${Math.min(150,list.length-txLimit)} anzeigen</button></div>`;
+  return h;
+}
+function renderTxView(){
+  const accs=Object.entries(fin.accounts||{}), last=Math.max(0,...accs.map(([,a])=>a.syncAt||0));
+  let h=`<div class="tx-top"><button type="button" class="tx-back" data-txback>‹ Übersicht</button></div>
+    <label class="tx-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><input type="search" id="txQ" placeholder="Suchen" value="${esc(txQ)}" autocomplete="off"></label>`;
+  if(accs.length>1) h+=`<div class="fchips tx-accs"><button type="button" class="chip" data-txacc="" aria-pressed="${!txAcc}">Alle</button>${accs.map(([id,a])=>`<button type="button" class="chip" data-txacc="${esc(id)}" aria-pressed="${txAcc===id}">${esc(a.name)}</button>`).join("")}</div>`;
+  h+=`<div id="txItems">${txItems()}</div>`;
+  if(last) h+=`<p class="last-upd">Zuletzt aktualisiert: ${esc(updLabel(last))}${lastNew!=null?` · ${lastNew} ${lastNew===1?"neuer Umsatz":"neue Umsätze"}`:""}</p>`;
+  return h;
+}
+document.addEventListener("input",e=>{ if(e.target.id!=="txQ") return; txQ=e.target.value; txLimit=150; resetCalc(); const b=$("#txItems"); if(b) b.innerHTML=txItems(); });
+document.addEventListener("click",e=>{
+  const t=e.target;
+  if(t.closest("[data-txall]")){ txView=true; txQ=""; txAcc=""; txLimit=150; sortMode=null; $("#list").scrollTop=0; if(window.OursHaptic) OursHaptic(); render(); return; }
+  if(t.closest("[data-txback]")){ txView=false; $("#list").scrollTop=0; render(); return; }
+  const ac=t.closest("[data-txacc]"); if(ac){ txAcc=ac.dataset.txacc; txLimit=150; render(); return; }
+  if(t.closest("[data-txmore]")){ txLimit+=150; const b=$("#txItems"); resetCalc(); if(b) b.innerHTML=txItems(); return; }
+});
 const ordOf=k=>((fin.meta&&fin.meta.order)||{})[k]||null;
 function ordered(list,k,keyFn,fallback){
   const o=ordOf(k); list.sort(fallback); if(!o) return list;
@@ -2338,6 +2393,7 @@ function render(){
   if(tab==="contracts"){ $("#count").textContent="Verträge"; $("#list").innerHTML=renderCon(); sortTop(document.querySelectorAll("[data-sortk=con] [data-sid]").length); return; }
   if(tab==="budgets"){ $("#count").textContent="Budgets"; $("#list").innerHTML=renderPlan(); sortTop(document.querySelectorAll("[data-sortk=cat] [data-sid]").length); return; }
   if(tab!=="overview") sortTop(0);
+  if(tab==="overview"&&txView){ $("#count").textContent="Umsätze"; $("#list").innerHTML=renderTxView(); sortTop(0); return; }
   if(tab!=="overview"){ const [ic,t,txt]=SOON_TXT[tab]||["✨",tab,""]; $("#count").textContent=t;
     $("#list").innerHTML=`<div class="soon-card"><span>${ic}</span><b>Kommt als Nächstes</b><p>${esc(txt)}</p></div>`; return; }
   const accs=Object.entries(fin.accounts||{}).map(([id,a])=>({id,...a})), total=accs.reduce((a,x)=>a+(x.balance||0),0);
@@ -2355,6 +2411,7 @@ function render(){
           return `<button type="button" class="acc-row" data-acc="${esc(a.id)}" data-sid="${esc(a.id)}"><span class="logo-wrap${OursBank.busyAccs.has(a.id)?" loading":""}">${bankLogo(a)}</span><span class="m"><b>${esc(a.name)}</b><small>${esc([a.bank,ATYPES[t][0],a.iban?maskIban(a.iban):""].filter(Boolean).join(" · "))}</small></span><span class="v" style="color:${(a.balance||0)<0?"var(--minus)":"var(--ink)"}">${a.balance!=null?money(a.balance):"–"}</span>${sortH("acc")||`<i class="chev">›</i>`}</button>`; }).join("")}</div></div>`; };
       if(sortMode==="acc") h+=`<p class="sort-tip">Zum Verschieben am Griff ziehen${ordOf("acc")?` · <button type="button" data-sortreset="acc">Nach Kontostand sortieren</button>`:""}</p>`;
       h+=grp("Tägliche Konten",accs.filter(a=>!ATYPES[atypeOf(a)][1]),"daily")+grp("Sparkonten",accs.filter(a=>ATYPES[atypeOf(a)][1]),"save");
+      h+=`<div class="acc-list"><button type="button" class="acc-row txall" data-txall><span class="ci">🧾</span><span class="m"><b>Alle Umsätze</b><small>${Object.keys(fin.tx||{}).length} Umsätze</small></span><i class="chev">›</i></button></div>`;
       h+=`<div class="acc-list"><button type="button" class="acc-row add" data-fab="bank">+ Konto hinzufügen</button></div>`;
       if(last) h+=`<p class="last-upd">Zuletzt aktualisiert: ${esc(updLabel(last))}${lastNew!=null?` · ${lastNew} ${lastNew===1?"neuer Umsatz":"neue Umsätze"}`:""}</p>`;
   } else {
@@ -2637,11 +2694,35 @@ function budgetPush(){
   const map={}; Object.entries(seen).forEach(([k,c])=>{ if(c&&B[c]) map[k]=c; });
   OursPush.budget({start:si.start,end:si.end,budgets:B,spent,map});
 }
-function txRow(t){
-  const c=catOfC(t), pos=t.amount>0;
+/* Händler-Logos: bekannte Unternehmen → Webseite → Symbol (sonst Buchstabe in Kategoriefarbe) */
+const MERCH_DOM=[[/\brewe\b/i,"rewe.de"],[/\bedeka\b/i,"edeka.de"],[/\baldi\b.*s(ü|ue)d|aldi sued/i,"aldi-sued.de"],[/\baldi\b/i,"aldi-nord.de"],[/\blidl\b/i,"lidl.de"],[/\bkaufland\b/i,"kaufland.de"],
+  [/\bpenny\b/i,"penny.de"],[/\bnetto\b/i,"netto-online.de"],[/\bnorma\b/i,"norma-online.de"],[/\btegut\b/i,"tegut.com"],[/\bglobus\b/i,"globus.de"],[/denn'?s/i,"denns-biomarkt.de"],[/\balnatura\b/i,"alnatura.de"],
+  [/\brossmann\b/i,"rossmann.de"],[/^dm\b|dm[- ]?drogerie/i,"dm.de"],[/m(ü|ue)ller ?(drog|markt|filiale|handels)|^m(ü|ue)ller$/i,"mueller.de"],[/\bikea\b/i,"ikea.com"],[/\bamazon\b|\bamzn\b|prime video/i,"amazon.de"],[/\bzalando\b/i,"zalando.de"],
+  [/\bh ?& ?m\b/i,"hm.com"],[/\bprimark\b/i,"primark.com"],[/tk ?maxx/i,"tkmaxx.de"],[/media ?markt/i,"mediamarkt.de"],[/\bsaturn\b/i,"saturn.de"],[/\bdecathlon\b/i,"decathlon.de"],[/\bebay\b/i,"ebay.de"],
+  [/\bthalia\b/i,"thalia.de"],[/\bdouglas\b/i,"douglas.de"],[/\bbauhaus\b/i,"bauhaus.info"],[/\bhornbach\b/i,"hornbach.de"],[/\bobi\b/i,"obi.de"],[/\btoom\b/i,"toom.de"],[/\bnetflix\b/i,"netflix.com"],
+  [/\bspotify\b/i,"spotify.com"],[/disney/i,"disneyplus.com"],[/\bdazn\b/i,"dazn.com"],[/\baudible\b/i,"audible.de"],[/\bapple\b|itunes/i,"apple.com"],[/\bgoogle\b|youtube/i,"google.com"],[/\bvodafone\b/i,"vodafone.de"],
+  [/telekom/i,"telekom.de"],[/^o2\b|telefonica/i,"o2online.de"],[/mc ?donald/i,"mcdonalds.de"],[/burger ?king/i,"burgerking.de"],[/lieferando/i,"lieferando.de"],[/starbucks/i,"starbucks.de"],[/backwerk/i,"back-werk.de"],
+  [/\bkfc\b/i,"kfc.de"],[/\bsubway\b/i,"subway.com"],[/\buber\b/i,"uber.com"],[/\bwolt\b/i,"wolt.com"],[/deutsche bahn|\bdb vertrieb|\bdb fernverkehr/i,"bahn.de"],[/flixbus|flixtrain/i,"flixbus.de"],[/\bshell\b/i,"shell.de"],
+  [/\baral\b/i,"aral.de"],[/\besso\b/i,"esso.de"],[/\btotal ?energies\b|\btotal\b tankstelle/i,"totalenergies.de"],[/\bjet\b tankstelle|^jet\b/i,"jet-tankstellen.de"],[/\bapcoa\b/i,"apcoa.de"],[/contipark/i,"contipark.de"],
+  [/easypark/i,"easypark.de"],[/paybyphone/i,"paybyphone.de"],[/q-park/i,"q-park.de"],[/mc ?fit/i,"mcfit.com"],[/\bfitx\b/i,"fitx.de"],[/urban sports/i,"urbansportsclub.com"],[/cinemaxx/i,"cinemaxx.de"],
+  [/fielmann/i,"fielmann.de"],[/trade republic/i,"traderepublic.com"],[/scalable/i,"scalable.capital"],[/paypal/i,"paypal.com"],[/klarna/i,"klarna.com"],[/\botto\b/i,"otto.de"],[/\btemu\b/i,"temu.com"],[/\bshein\b/i,"shein.com"],
+  [/allianz/i,"allianz.de"],[/\bhuk\b/i,"huk.de"],[/\baxa\b/i,"axa.de"],[/\bergo\b/i,"ergo.de"],[/\bdevk\b/i,"devk.de"],[/debeka/i,"debeka.de"],[/techniker|\btk\b krankenkasse/i,"tk.de"],[/\baok\b/i,"aok.de"],
+  [/barmer/i,"barmer.de"],[/\bdak\b/i,"dak.de"],[/rundfunk|ard zdf/i,"rundfunkbeitrag.de"],[/congstar/i,"congstar.de"],[/1 ?& ?1/i,"1und1.de"],[/vattenfall/i,"vattenfall.de"],[/\be\.?on\b/i,"eon.de"],
+  [/\benbw\b/i,"enbw.com"],[/microsoft|xbox/i,"microsoft.com"],[/playstation|sony interactive/i,"playstation.com"],[/\bsteam\b|\bvalve\b/i,"steampowered.com"],[/nintendo/i,"nintendo.de"],[/adobe/i,"adobe.com"],
+  [/openai|chatgpt/i,"openai.com"],[/dropbox/i,"dropbox.com"],[/airbnb/i,"airbnb.de"],[/booking\.com/i,"booking.com"],[/lufthansa/i,"lufthansa.com"],[/ryanair/i,"ryanair.com"],[/eurowings/i,"eurowings.com"],
+  [/\bsixt\b/i,"sixt.de"],[/share ?now/i,"share-now.com"],[/\btier\b|\blime\b/i,"li.me"],[/\bbolt\b/i,"bolt.eu"],[/deichmann/i,"deichmann.com"],[/\bc ?& ?a\b/i,"c-and-a.com"],[/\bnike\b/i,"nike.com"],
+  [/\badidas\b/i,"adidas.de"],[/\bxxxlutz\b/i,"xxxlutz.de"],[/\bpoco\b/i,"poco.de"],[/^action\b/i,"action.com"],[/\btedi\b/i,"tedi.com"],[/\bkik\b/i,"kik.de"],[/\bvinted\b/i,"vinted.de"],
+  [/kleinanzeigen/i,"kleinanzeigen.de"],[/\bsparkasse\b/i,"sparkasse.de"],[/\bing\b/i,"ing.de"],[/\bdkb\b/i,"dkb.de"],[/\bn26\b/i,"n26.com"],[/\bdeka\b/i,"deka.de"]];
+const merchDomain=t=>{ const n=`${displayName(t)||""} ${t.name||""}`; const h=MERCH_DOM.find(([rx])=>rx.test(n)); return h?h[1]:null; };
+function txLogo(t,c){
+  const d=merchDomain(t), letter=esc((displayName(t)||c||"?").slice(0,1).toUpperCase());
+  return `<span class="ico" style="background:${catColor(c)}">${letter}${d?`<img alt="" loading="lazy" referrerpolicy="no-referrer" class="fav" src="https://www.google.com/s2/favicons?domain=${d}&sz=128" data-next="https://icons.duckduckgo.com/ip3/${d}.ico" onerror="logoErr(this)">`:""}</span>`;
+}
+function txRow(t,showAcc){
+  const c=catOfC(t), pos=t.amount>0, acc=showAcc&&t.acc&&fin.accounts[t.acc]?fin.accounts[t.acc].name:"";
   return `<li><button type="button" class="row${t.ex?" ex":""}" data-tx="${esc(t.id)}">
-    <span class="ico" style="background:${catColor(c)}">${esc((displayName(t)||c||"?").slice(0,1).toUpperCase())}</span>
-    <span class="main"><b>${esc(displayName(t)||c)}${t.pending?`<span class="tag">vorgemerkt</span>`:""}</b><small>${esc(c)}</small></span>
+    ${txLogo(t,c)}
+    <span class="main"><b>${esc(displayName(t)||c)}${t.pending?`<span class="tag">vorgemerkt</span>`:""}</b><small>${esc(c)}${acc?` · ${esc(acc)}`:""}</small></span>
     <span class="amt${pos?" plus":" minus"}">${pos?"+":""}${money(t.amount)}</span></button></li>`;
 }
 function adjSheet(cat,id){
@@ -3049,7 +3130,7 @@ setInterval(()=>{ if(!document.hidden&&finLoaded) syncAll(false); },60e3);
 (()=>{ const sc=$("#list"), ptr=document.createElement("div"); ptr.className="ptr"; ptr.setAttribute("aria-hidden","true");
   ptr.innerHTML=`<span class="pi"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><small></small>`;
   sc.parentNode.insertBefore(ptr,sc); const MAX=120, GO=70, txt=ptr.querySelector("small"), ic=ptr.querySelector("svg"); let y0=null, d=0, armed=false, busy=false;
-  const label=()=>{ const w=tab==="budgets"?"Umsätze":"Konten"; txt.textContent=busy?`${w} werden aktualisiert …`:armed?"Loslassen zum Aktualisieren":`Nach unten ziehen, um ${w} zu aktualisieren`; };
+  const label=()=>{ const w=tab==="budgets"||txView?"Umsätze":"Konten"; txt.textContent=busy?`${w} werden aktualisiert …`:armed?"Loslassen zum Aktualisieren":`Nach unten ziehen, um ${w} zu aktualisieren`; };
   const show=v=>{ const off=Math.min(v,MAX)*.75; ptr.style.opacity=Math.min(1,v/40); ptr.style.transform=`translateY(${Math.min(0,off-60)}px)`; if(!busy) ic.style.transform=`rotate(${v*3}deg)`; sc.style.transform=v?`translateY(${off}px)`:""; };
   const reset=()=>{ sc.style.transition=ptr.style.transition="transform .3s,opacity .3s"; show(0); setTimeout(()=>{ sc.style.transition=ptr.style.transition=""; },320); };
   sc.addEventListener("touchstart",e=>{ if(busy||sortMode||sc.scrollTop>0||(tab!=="overview"&&tab!=="budgets")||!Object.keys(fin.eb||{}).length) return; y0=e.touches[0].clientY; d=0; armed=false; label(); },{passive:true});
