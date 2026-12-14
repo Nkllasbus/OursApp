@@ -48,7 +48,7 @@ try:
             check(f"{tag}: Reiter Verträge", pg.is_visible("text=Verträge pro Monat"))
             # Gym: eigene Reiter (Plan, Übungen, Essen, Statistiken) und Pausen-Timer über der Leiste
             pg.click("#pgBtn"); pg.click("#pgMenu [data-page=gym]"); pg.wait_for_url("**/gym.html"); pg.wait_for_timeout(900)
-            check(f"{tag}: Gym hat eigene Reiter", [pg.inner_text(f"#oursTabs [data-ptab={x}]") for x in ["week","ex","food","prog"]]==["Plan","Übungen","Essen","Statistiken"])
+            check(f"{tag}: Gym hat eigene Reiter", [pg.inner_text(f"#oursTabs [data-ptab={x}]") for x in ["week","ex","food","prog"]]==["Plan","Workouts","Essen","Statistiken"])
             pg.click("#oursTabs [data-ptab=prog]"); pg.wait_for_timeout(300)
             check(f"{tag}: Reiter Statistiken", pg.evaluate("view")=="prog")
             gbar = pg.locator("#oursTabs").bounding_box()

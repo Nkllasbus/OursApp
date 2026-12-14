@@ -779,6 +779,19 @@ body .modal.gd-on:not(.auth-screen){padding-top:max(120px,calc(env(safe-area-ins
 .pb-del p{margin:2px 0 4px;text-align:center;font-size:13px;color:var(--muted);font-weight:600}
 .pb-del button{border:0;border-radius:12px;padding:11px;font:inherit;font-size:16px;cursor:pointer}
 .pb-del .pb-d1{background:#fdecec;color:#e5484d;font-weight:600}.pb-del .pb-d0{background:none;color:var(--tint);font-weight:600}
+.wk-q{margin:2px 0 12px}
+.wk-sec{margin:14px 4px 6px;font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.wk-list{background:var(--surface);border-radius:14px;overflow:hidden}
+.wk-row{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:10px 14px;font:inherit;color:var(--ink);text-align:left;cursor:pointer;position:relative}
+.wk-list>.wk-row+.wk-row::before{content:"";position:absolute;top:0;right:0;left:62px;border-top:.5px solid var(--sep,#d1d1d6)}
+.wk-e{width:36px;height:36px;border-radius:10px;background:var(--bg);display:grid;place-items:center;font-size:20px;flex:none}
+.wk-row .dy-n{flex:1;min-width:0;display:flex;flex-direction:column}.wk-row .dy-n b{font-size:16px;font-weight:500}.wk-row .dy-n small{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wk-row .chev{color:#c4c4c7;font-style:normal;font-size:20px}
+.wk-l{padding:6px 14px;font-size:13px;font-weight:700;color:var(--tint);background:var(--bg)}
+.wk-add{border:0;border-radius:999px;background:var(--fill,rgba(118,118,128,.12));color:var(--tint);font:inherit;font-size:14px;font-weight:600;padding:7px 12px;cursor:pointer;flex:none}
+.wk-head{margin-bottom:2px}.wk-title{display:flex;align-items:center;gap:10px;margin:4px 2px 6px}.wk-title span{font-size:30px}.wk-title h2{margin:0;font-size:28px;letter-spacing:-.02em}
+.wk-th{font-size:22px}
+.wk-addex{display:flex;gap:8px;margin-top:8px}.wk-addex input{flex:1}
 @keyframes mPeek{from{transform:translateX(-110%) rotate(-12deg)}to{transform:none}}
 .m-say{display:flex;align-items:flex-end;gap:10px}
 .m-bub{position:relative;margin:0 0 24px;background:var(--surface,#fff);border-radius:16px;padding:10px 13px;font-size:.92rem;line-height:1.35;box-shadow:0 2px 10px rgba(0,0,0,.08);max-width:220px}
@@ -1949,7 +1962,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-214836";
+  const APP_VERSION="2026-12-14-221428";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -3138,7 +3151,7 @@ function render(){
   renderStreakHead();
   document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===view));
   if(view==="run"){ renderRun(); return; }
-  if(view==="week"){ renderWeek(); if(!Object.keys(workouts).length&&wLoaded) $("#list").insertAdjacentHTML("afterbegin",`<section class="m-empty">${bubble("Noch kein Training im Plan. Sollen wir eins planen?","wave",96)}<button class="btn primary" type="button" data-pfgo="plan">In den Plan</button></section>`); } else if(view==="fr") renderFriends(); else if(view==="me") renderMe(); else if(view==="food"&&!kOn) $("#list").innerHTML=`<div class="empty kc-off"><span class="kc-e">🍽️</span><strong>Essen-Tagebuch</strong><button class="btn primary" type="button" data-kcalon>Einschalten</button></div>`; else if(view==="food") renderFood(); else if(view==="prog") renderProg(); else renderEx();
+  if(view==="week"){ renderWeek(); } else if(view==="fr") renderFriends(); else if(view==="me") renderMe(); else if(view==="food"&&!kOn) $("#list").innerHTML=`<div class="empty kc-off"><span class="kc-e">🍽️</span><strong>Essen-Tagebuch</strong><button class="btn primary" type="button" data-kcalon>Einschalten</button></div>`; else if(view==="food") renderFood(); else if(view==="prog") renderProg(); else renderEx();
   const fab=$("#gFab"); if(fab) fab.classList.toggle("on",view==="me"||view==="fr"||view==="prog");
   homeSummary();
   if(view==="me"||(view==="fr"&&!frOpen)) $("#list").insertAdjacentHTML("afterbegin",`<div class="g-sub"><button class="tx-back" type="button" data-view="${lastTab}">‹ ${esc((GTABS.find(t=>t.id===lastTab)||GTABS[0]).label)}</button><b>${view==="me"?"Meine Angaben":"Freunde"}</b></div>`);
@@ -3462,7 +3475,8 @@ const TYPES=[
 // eigene Farbe pro Workout (templates/{id}/col), sonst automatisch nach Name bzw. Muskelgruppe
 const WCOLS=["#c8574a","#d08a2c","#c0607d","#8a6bbf","#3c4270","#2f6f9f","#3f7a8c","#4a7f7a","#4f8a5b","#6f7d3a","#8a7350","#555b66"];
 function typeOf(w){
-  const ex=wEx(w); if(!ex.length) return null; const tp=tplOf(w), own=tp&&tp.col;
+  const tp=tplOf(w), own=tp&&tp.col; if(tp&&tp.sport&&tp.sport!=="kraft"){ const sp=SPORT(tp.sport); if(sp) return {name:sp.name,col:own||"#4a7f7a",emo:sp.emo}; }
+  const ex=wEx(w); if(!ex.length) return null;
   const t=TYPES.find(t=>t.re.test(wTitle(w)||"")); if(t) return own?{...t,col:own}:t;
   const cnt={}; ex.forEach(x=>cnt[x.group]=(cnt[x.group]||0)+1);
   const g=grpOf(Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0]);
@@ -4075,11 +4089,100 @@ document.addEventListener("click",e=>{
   if(e.target.closest("#presetToggle")){ presetOpen=!presetOpen; render(); return; }
   const pr=e.target.closest("[data-preset]"); if(pr) applyPreset(pr.dataset.preset);
 });
-function renderEx(){
-  const list=exList();
-  if(!list.length){ $("#list").innerHTML=tplCards()+`<div class="empty"><strong>Noch keine Übungen</strong></div>`+GROUPS.map(g=>grpHtml(g,[])).join(""); return; }
-  $("#list").innerHTML=tplCards()+GROUPS.map(g=>grpHtml(g,list.filter(x=>x.group===g.id).sort((a,b)=>a.name.localeCompare(b.name,"de")))).join("");
+/* ---------- Reiter „Workouts“: erst Sportart (A–Z), dann Workouts und Übungen der Sportart ----------
+   Vorlagen templates/<id> haben optional sport (fehlt = Krafttraining). Sport-Übungen sind Übungen mit sp:<sportart> (Minuten wie Cardio). */
+const KRAFT={id:"kraft",name:"Krafttraining",cat:"fit",mode:"time",met:5,emo:"🏋️"};
+const SP_ALL=()=>[KRAFT,...SPORTS.filter(x=>x.id!=="sonstiges")].sort((a,b)=>a.name.localeCompare(b.name,"de")).concat(SPORTS.filter(x=>x.id==="sonstiges"));
+const SPX=id=>id==="kraft"?KRAFT:SPORT(id);
+const tSport=t=>(t&&t.sport)||"kraft";
+// Übungen je Sportart (Minuten); eigene Listen für einzelne Sportarten, sonst nach Gruppe
+const SP_DRILLS={
+  run:[["Einlaufen",10],["Lauf-ABC",8],["Steigerungsläufe",6],["Intervalle",20],["Tempodauerlauf",25],["Lockerer Dauerlauf",30],["Bergläufe",15],["Auslaufen",8],["Dehnen",8]],
+  bike:[["Einrollen",10],["Grundlage",45],["Intervalle",20],["Bergfahrt",20],["Sprints",10],["Ausrollen",10]],
+  swim:[["Einschwimmen",8],["Kraul",15],["Brust",10],["Rücken",10],["Beinschlag",8],["Technik",10],["Intervalle",15],["Ausschwimmen",5]],
+  yoga:[["Atmung",5],["Sonnengruß",10],["Stehende Haltungen",15],["Balance",8],["Hüftöffner",10],["Rückbeugen",8],["Entspannung",8]],
+  hiit:[["Aufwärmen",8],["Burpees",4],["Mountain Climbers",4],["Jumping Jacks",4],["Kettlebell Swings",5],["Box Jumps",4],["Kniebeugesprünge",4],["Plank",3],["Abwärmen",6]],
+  ball:[["Aufwärmen",10],["Koordination",8],["Passspiel",15],["Technik",15],["Abschluss",15],["Sprints",8],["Spielform",30],["Abwärmen",8]],
+  racket:[["Aufwärmen",8],["Einspielen",10],["Aufschlag",10],["Technik",15],["Laufarbeit",8],["Match",30],["Dehnen",6]],
+  fight:[["Seilspringen",8],["Schattenboxen",9],["Sandsack",12],["Pratzen",12],["Technik",15],["Sparring",12],["Kraft & Core",10],["Dehnen",6]],
+  climb:[["Aufwärmen",10],["Leichte Routen",15],["Projekt",30],["Fingerkraft",10],["Core",8],["Dehnen",8]],
+  dance:[["Aufwärmen",8],["Grundschritte",15],["Choreografie",25],["Freies Tanzen",15],["Dehnen",6]],
+  snow:[["Aufwärmen",10],["Abfahrten",60],["Technik",20],["Pause",10]],
+  water:[["Aufwärmen",10],["Technik",20],["Session",45],["Dehnen",8]],
+  other:[["Aufwärmen",10],["Training",40],["Abwärmen",10]],
+};
+const drillKey=id=>({laufen:"run",gehen:"run",wandern:"run",laufband:"run",crosstrainer:"run",treppe:"run",seil:"hiit",rad:"bike",mtb:"bike",spinning:"bike",inliner:"bike",rudern:"swim",schwimmen:"swim",
+  yoga:"yoga",pilates:"yoga",dehnen:"yoga",hiit:"hiit",functional:"hiit",cross:"hiit",calisthenics:"hiit",bouldern:"climb",tanzen:"dance",
+  badminton:"racket",tischtennis:"racket",squash:"racket",padel:"racket",tennis:"racket",boxen:"fight",kickboxen:"fight",kampfsport:"fight",
+  ski:"snow",snowboard:"snow",surfen:"water",sup:"water"})[id]||({ball:"ball",kampf:"fight",wasser:"water",fit:"hiit",aus:"run"})[(SPORT(id)||{}).cat]||"other";
+const drillsOf=id=>SP_DRILLS[drillKey(id)]||SP_DRILLS.other;
+// fertige Workouts je Gruppe: [Titel, Übungen]
+const SP_PRESETS={run:[["Lockerer Lauf",["Einlaufen","Lockerer Dauerlauf","Auslaufen","Dehnen"]],["Intervalle",["Einlaufen","Lauf-ABC","Intervalle","Auslaufen"]]],
+  bike:[["Grundlage",["Einrollen","Grundlage","Ausrollen"]],["Intervalle",["Einrollen","Intervalle","Sprints","Ausrollen"]]],
+  swim:[["Technik",["Einschwimmen","Beinschlag","Technik","Ausschwimmen"]],["Ausdauer",["Einschwimmen","Kraul","Intervalle","Ausschwimmen"]]],
+  yoga:[["Morgen-Flow",["Atmung","Sonnengruß","Stehende Haltungen","Entspannung"]],["Beweglichkeit",["Atmung","Hüftöffner","Rückbeugen","Entspannung"]]],
+  hiit:[["20-Minuten-HIIT",["Aufwärmen","Burpees","Mountain Climbers","Jumping Jacks","Abwärmen"]],["Ganzkörper-Zirkel",["Aufwärmen","Kettlebell Swings","Box Jumps","Kniebeugesprünge","Plank","Abwärmen"]]],
+  ball:[["Training",["Aufwärmen","Passspiel","Technik","Spielform","Abwärmen"]],["Fitness",["Aufwärmen","Koordination","Sprints","Abwärmen"]]],
+  racket:[["Training",["Aufwärmen","Einspielen","Technik","Laufarbeit","Dehnen"]],["Match",["Aufwärmen","Einspielen","Match","Dehnen"]]],
+  fight:[["Boxtraining",["Seilspringen","Schattenboxen","Sandsack","Pratzen","Dehnen"]],["Technik & Kraft",["Seilspringen","Technik","Kraft & Core","Dehnen"]]],
+  climb:[["Bouldern",["Aufwärmen","Leichte Routen","Projekt","Dehnen"]],["Kraft",["Aufwärmen","Fingerkraft","Core","Dehnen"]]],
+  dance:[["Tanzstunde",["Aufwärmen","Grundschritte","Choreografie","Dehnen"]]],snow:[["Skitag",["Aufwärmen","Technik","Abfahrten"]]],water:[["Session",["Aufwärmen","Session","Dehnen"]]],other:[["Training",["Aufwärmen","Training","Abwärmen"]]]};
+let wkSport=null, wkQ="";
+try{ wkSport=localStorage.getItem("gym.wkSport")||null; }catch(e){}
+const setWk=id=>{ wkSport=id; try{ id?localStorage.setItem("gym.wkSport",id):localStorage.removeItem("gym.wkSport"); }catch(e){} render(); window.scrollTo(0,0); const l=$("#list"); if(l) l.scrollTop=0; };
+// eine Sport-Übung finden oder anlegen (gibt die id zurück)
+function drillEx(sp,name,min,upd){
+  const f=exList().find(x=>x.sp===sp&&x.name.toLowerCase()===name.toLowerCase()); if(f) return f.id;
+  const id=uid()+Math.random().toString(36).slice(2,5), d={name,group:"cardio",sp,sets:1,reps:String(min||10),kg:null,at:Date.now()}; exercises[id]=d; if(upd) upd["exercises/"+id]=d; else root.child("exercises/"+id).set(d).catch(showErr); return id;
 }
+function applySpPreset(sp,i){
+  const pr=(SP_PRESETS[drillKey(sp)]||SP_PRESETS.other)[i]; if(!pr||!root) return; const upd={}, dr=drillsOf(sp);
+  const ex=pr[1].map(n=>drillEx(sp,n,(dr.find(d=>d[0]===n)||[0,10])[1],upd));
+  const tid=uid()+"t", t={title:pr[0],ex,sport:sp,at:Date.now()}; templates[tid]=t; upd["templates/"+tid]=t; root.update(upd).catch(showErr); render();
+}
+function tplRow(t){ const ex=tEx(t), sp=tSport(t)!=="kraft"?SPORT(tSport(t)):null, ty=sp?{col:t.col||"#4a7f7a",emo:sp.emo}:(typeOf({ex:t.ex,title:t.title,col:t.col})||{col:"#888",emo:"🏋️"});
+  const groups=sp?[]:[...new Set(ex.map(x=>x.group))].map(g=>grpOf(g).name), mins=sp?ex.reduce((a,x)=>a+(+x.reps||0)*(+x.sets||1),0):0;
+  return `<button type="button" class="tpl" data-tpl="${esc(t.id)}" style="--tc:${ty.col}"><span class="pb-emo">${ty.emo}</span><span class="pb-txt"><b>${esc(t.title)}</b><small>${ex.length} ${ex.length===1?"Übung":"Übungen"}${mins?` · ${mins} min`:""}${groups.length?" · "+esc(groups.join(", ")):""}</small></span>${NEXT}</button>`; }
+function renderEx(){
+  const sp=wkSport&&SPX(wkSport);
+  if(!sp){
+    const q=wkQ.trim().toLowerCase(), cnt={}; tplList().forEach(t=>{ const k=tSport(t); cnt[k]=(cnt[k]||0)+1; });
+    const all=SP_ALL().filter(x=>!q||x.name.toLowerCase().includes(q)); let h="", L="";
+    // eigene Sportarten mit Workouts zuerst
+    const mine=SP_ALL().filter(x=>cnt[x.id]);
+    if(!q&&mine.length) h+=`<p class="wk-sec">Deine Sportarten</p><div class="wk-list">${mine.map(x=>wkRow(x,cnt[x.id])).join("")}</div>`;
+    h+=`<p class="wk-sec">Alle Sportarten</p><div class="wk-list">`;
+    all.forEach(x=>{ const l=x.id==="sonstiges"?"#":x.name[0].toUpperCase(); if(l!==L&&!q){ L=l; h+=`<div class="wk-l">${l==="#"?"Weitere":l}</div>`; } h+=wkRow(x,cnt[x.id]); });
+    h+=`</div>`;
+    $("#list").innerHTML=`<label class="tx-search wk-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><input type="search" id="wkQ" placeholder="Sportart suchen" value="${esc(wkQ)}" autocomplete="off"></label>`+(all.length?h:`<p class="card-note">Nichts gefunden.</p>`);
+    return;
+  }
+  const ts=tplList().filter(t=>tSport(t)===sp.id);
+  let h=`<div class="g-sub wk-head"><button type="button" class="tx-back" data-wkback>‹ Workouts</button></div>
+    <div class="wk-title"><span>${sp.emo}</span><h2>${esc(sp.name)}</h2></div>
+    <div class="sec-h"><b>Meine Workouts</b><button class="btn primary cal-btn" type="button" data-newtpl="${sp.id}">+ Workout</button></div>
+    ${ts.length?`<div class="tpls">${ts.map(tplRow).join("")}</div>`:`<p class="card-note">Noch keine Workouts.</p>`}`;
+  if(sp.id==="kraft"){
+    const list=exList().filter(x=>!x.sp);
+    h+=presetsHtml()+`<div class="sec-h"><b>Übungen</b></div>`+GROUPS.map(g=>grpHtml(g,list.filter(x=>x.group===g.id).sort((a,b)=>a.name.localeCompare(b.name,"de")))).join("");
+  } else {
+    const pr=SP_PRESETS[drillKey(sp.id)]||SP_PRESETS.other;
+    h+=`<p class="wk-sec">Fertige Workouts</p><div class="wk-list">${pr.map((p,i)=>`<div class="wk-row"><span class="wk-e">${sp.emo}</span><span class="dy-n"><b>${esc(p[0])}</b><small>${esc(p[1].join(" · "))}</small></span><button type="button" class="wk-add" data-sppre="${i}">Übernehmen</button></div>`).join("")}</div>`;
+    const own=exList().filter(x=>x.sp===sp.id), dr=drillsOf(sp.id).filter(d=>!own.some(x=>x.name.toLowerCase()===d[0].toLowerCase()));
+    h+=`<p class="wk-sec">Übungen</p><div class="wk-list">${own.map(x=>`<button type="button" class="wk-row" data-editex="${esc(x.id)}"><span class="wk-e">${sp.emo}</span><span class="dy-n"><b>${esc(x.name)}</b><small>${esc(x.reps||"")} min</small></span><i class="chev">›</i></button>`).join("")}
+      ${dr.map(d=>`<div class="wk-row"><span class="wk-e">${sp.emo}</span><span class="dy-n"><b>${esc(d[0])}</b><small>${d[1]} min</small></span></div>`).join("")}</div>`;
+  }
+  $("#list").innerHTML=h;
+}
+const wkRow=(x,n)=>`<button type="button" class="wk-row" data-wksp="${x.id}"><span class="wk-e">${x.emo}</span><span class="dy-n"><b>${esc(x.name)}</b>${n?`<small>${n} ${n===1?"Workout":"Workouts"}</small>`:""}</span><i class="chev">›</i></button>`;
+document.addEventListener("click",e=>{
+  const w=e.target.closest("[data-wksp]"); if(w){ wkQ=""; return setWk(w.dataset.wksp); }
+  if(e.target.closest("[data-wkback]")) return setWk(null);
+  const nt=e.target.closest("[data-newtpl]"); if(nt) return openTpl(null,nt.dataset.newtpl);
+  const pp=e.target.closest("[data-sppre]"); if(pp&&wkSport) return applySpPreset(wkSport,+pp.dataset.sppre);
+  const ee=e.target.closest("[data-editex]"); if(ee) return openEx(ee.dataset.editex);
+});
+document.addEventListener("input",e=>{ if(e.target.id!=="wkQ") return; wkQ=e.target.value; const pos=e.target.selectionStart; renderEx(); const i=$("#wkQ"); if(i){ i.focus(); i.setSelectionRange(pos,pos); } });
 function grpHtml(g,items){
   const open=openGrp.has(g.id);
   return `<section class="grp${open?" open":""}"><button type="button" class="grp-head" data-grp="${g.id}" aria-expanded="${open}">
@@ -4269,30 +4372,43 @@ document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ if(!$("#tplModal"
 
 /* ---------- Workouts erstellen (Name + Übungen) ---------- */
 let tplEdit=null;
-function openTpl(id){
-  const t=id?templates[id]:null; tplEdit={id:id||null,sel:new Set(t&&Array.isArray(t.ex)?t.ex:[]),col:(t&&t.col)||""};
+function openTpl(id,sport){
+  const t=id?templates[id]:null; tplEdit={id:id||null,sel:new Set(t&&Array.isArray(t.ex)?t.ex:[]),col:(t&&t.col)||"",sport:t?tSport(t):(sport||wkSport||"kraft"),drills:new Set(),extra:[]};
   $("#tplCols").innerHTML=colPicker(tplEdit.col,"data-tcol");
   $("#tplTitle").textContent=t?"Workout bearbeiten":"Neues Workout"; $("#tplName").value=t?t.title:""; $("#tplErr").hidden=true;
   $("#tplDel").hidden=!t; $("#tplDel").textContent="Workout löschen"; delete $("#tplDel").dataset.sure;
   $("#tplSug").innerHTML=DAY_SUG.map(s=>`<button type="button" class="chip sug" data-ts="${esc(s)}">${esc(s)}</button>`).join("");
-  const list=exList();
+  if(tplEdit.sport!=="kraft"){ $("#tplSug").innerHTML=""; tplPicksSport(); $("#tplModal").hidden=false; if(!t) setTimeout(()=>$("#tplName").focus(),30); return; }
+  const list=exList().filter(x=>!x.sp);
   $("#tplPicks").innerHTML=list.length?GROUPS.map(g=>{ const it=list.filter(x=>x.group===g.id).sort((a,b)=>a.name.localeCompare(b.name,"de")); if(!it.length) return "";
       return `<div class="pg"><b><span class="gdot" style="background:${g.col}"></span>${esc(g.name)}</b>${it.map(x=>`<label class="pick"><input type="checkbox" data-tpick="${esc(x.id)}"${tplEdit.sel.has(x.id)?" checked":""}>${thumb(imgOf(x))}<span class="exn"><b>${esc(x.name)}</b><small>${esc(fmtEx(x))}</small></span></label>`).join("")}</div>`; }).join("")
     :`<p class="err" style="color:var(--muted)">Noch keine Übungen.</p>`;
   $("#tplModal").hidden=false; if(!t) setTimeout(()=>$("#tplName").focus(),30);
 }
 const closeTpl=()=>{ $("#tplModal").hidden=true; tplEdit=null; };
+function tplPicksSport(){
+  const sp=tplEdit.sport, s=SPX(sp)||KRAFT, own=exList().filter(x=>x.sp===sp), names=new Set(own.map(x=>x.name.toLowerCase()));
+  const dr=drillsOf(sp).filter(d=>!names.has(d[0].toLowerCase())).concat(tplEdit.extra.filter(n=>!names.has(n.toLowerCase())).map(n=>[n,10]));
+  $("#tplPicks").innerHTML=`<div class="pg"><b>${s.emo} ${esc(s.name)}</b>
+    ${own.map(x=>`<label class="pick"><input type="checkbox" data-tpick="${esc(x.id)}"${tplEdit.sel.has(x.id)?" checked":""}><span class="th dxth wk-th">${s.emo}</span><span class="exn"><b>${esc(x.name)}</b><small>${esc(x.reps||"")} min</small></span></label>`).join("")}
+    ${dr.map(d=>`<label class="pick"><input type="checkbox" data-tdrill="${esc(d[0])}" data-min="${d[1]}"${tplEdit.drills.has(d[0])?" checked":""}><span class="th dxth wk-th">${s.emo}</span><span class="exn"><b>${esc(d[0])}</b><small>${d[1]} min</small></span></label>`).join("")}
+    <div class="wk-addex"><input type="text" id="tplOwnEx" maxlength="40" placeholder="Eigene Übung …"><button type="button" class="btn" id="tplOwnAdd">Hinzufügen</button></div></div>`;
+}
 $("#tplCancel").addEventListener("click",closeTpl);
 $("#tplModal").addEventListener("click",e=>{ if(e.target.id==="tplModal") return closeTpl();
+  if(e.target.closest("#tplOwnAdd")&&tplEdit){ const v=$("#tplOwnEx").value.trim(); if(v){ tplEdit.extra.push(v); tplEdit.drills.add(v); tplPicksSport(); } return; }
   const tc=e.target.closest("[data-tcol]"); if(tc&&tplEdit){ tplEdit.col=tc.dataset.tcol; $("#tplCols").innerHTML=colPicker(tplEdit.col,"data-tcol"); return; } const s=e.target.closest("[data-ts]"); if(s) $("#tplName").value=s.dataset.ts; });
-$("#tplModal").addEventListener("change",e=>{ const c=e.target.closest("[data-tpick]"); if(!c||!tplEdit) return; if(c.checked) tplEdit.sel.add(c.dataset.tpick); else tplEdit.sel.delete(c.dataset.tpick); });
+$("#tplModal").addEventListener("change",e=>{ const dr=e.target.closest("[data-tdrill]"); if(dr&&tplEdit){ if(dr.checked) tplEdit.drills.add(dr.dataset.tdrill); else tplEdit.drills.delete(dr.dataset.tdrill); return; }
+  const c=e.target.closest("[data-tpick]"); if(!c||!tplEdit) return; if(c.checked) tplEdit.sel.add(c.dataset.tpick); else tplEdit.sel.delete(c.dataset.tpick); });
 $("#tplForm").addEventListener("submit",e=>{
   e.preventDefault(); if(!tplEdit||!root) return;
   const title=$("#tplName").value.trim().slice(0,30), err=t=>{ $("#tplErr").textContent=t; $("#tplErr").hidden=false; };
   if(!title) return err("Gib dem Workout einen Namen, z.B. Push.");
-  const ex=exList().filter(x=>tplEdit.sel.has(x.id)).sort((a,b)=>GROUPS.findIndex(g=>g.id===a.group)-GROUPS.findIndex(g=>g.id===b.group)||a.name.localeCompare(b.name,"de")).map(x=>x.id);
+  const spo=tplEdit.sport!=="kraft"?tplEdit.sport:null;
+  let ex=spo?exList().filter(x=>tplEdit.sel.has(x.id)).map(x=>x.id):exList().filter(x=>tplEdit.sel.has(x.id)).sort((a,b)=>GROUPS.findIndex(g=>g.id===a.group)-GROUPS.findIndex(g=>g.id===b.group)||a.name.localeCompare(b.name,"de")).map(x=>x.id);
+  if(spo){ const dr=drillsOf(spo); [...tplEdit.drills].forEach(n=>ex.push(drillEx(spo,n,(dr.find(d=>d[0]===n)||[0,10])[1]))); }
   if(!ex.length) return err("Wähl mindestens eine Übung aus.");
-  const id=tplEdit.id||uid(), data={title,ex,at:(tplEdit.id&&templates[id].at)||Date.now()}; if(tplEdit.col) data.col=tplEdit.col;
+  const id=tplEdit.id||uid(), data={title,ex,at:(tplEdit.id&&templates[id].at)||Date.now()}; if(tplEdit.col) data.col=tplEdit.col; if(spo) data.sport=spo;
   templates[id]=data; root.child("templates/"+id).set(data).catch(showErr); closeTpl(); render();
   if(!tplEdit){ $("#status").textContent=`Workout „${title}“ gespeichert. Leg es jetzt im Wochenplan auf deine Tage.`; setTimeout(()=>{ $("#status").textContent=""; },5000); }
 });
@@ -4809,7 +4925,7 @@ function spList(){
 }
 
 /* ---------- Reiter unten: Plan · Übungen · [Seiten] · Essen · Statistiken; Freunde und Meine Angaben oben rechts ---------- */
-const GTABS=[{id:"week",label:"Plan",ic:"calendar"},{id:"ex",label:"Übungen",ic:"dumbbell"},{id:"food",label:"Essen",ic:"food"},{id:"prog",label:"Statistiken",ic:"stats"}];
+const GTABS=[{id:"week",label:"Plan",ic:"calendar"},{id:"ex",label:"Workouts",ic:"dumbbell"},{id:"food",label:"Essen",ic:"food"},{id:"prog",label:"Statistiken",ic:"stats"}];
 let lastTab=GTABS.some(t=>t.id===view)?view:"week";
 window.OursTabs={items:GTABS,current:lastTab};
 function setView(v){ if(v==="me"&&view!=="me"){ meDraft=null; meMsg=""; } if(v==="fr"&&view!=="fr"){ frOpen=null; loadFriends(); }
