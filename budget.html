@@ -287,6 +287,13 @@ header{border-bottom:0!important}
 .ana-tab td{text-align:right;padding:6px 2px;border-top:.5px solid var(--line)}
 .af-h{margin-bottom:4px}
 #sheet .af-name{width:100%;box-sizing:border-box;border:0;border-radius:14px;background:var(--surface2);padding:14px 16px;font:inherit;font-size:1.05rem;color:var(--ink);margin:6px 0 14px}
+.cat-ic{flex:none;width:30px;height:30px;border-radius:9px;display:inline-grid;place-items:center;font-size:1.05rem;line-height:1;background:color-mix(in srgb,var(--cc) 16%,#fff);font-style:normal}
+.chip .cat-ic{width:20px;height:20px;border-radius:6px;font-size:.78rem;margin:-2px 0 -2px -4px}
+.cat-pick .cat-ic,.af-opt .cat-ic{width:34px;height:34px;border-radius:10px;font-size:1.15rem}
+.plan-row .cat-name{display:flex;align-items:center;gap:9px}.plan-row .cat-ic{width:32px;height:32px}
+.hbars .cat-ic{width:24px;height:24px;border-radius:7px;font-size:.85rem}
+.pc-head .cat-ic{width:38px;height:38px;border-radius:11px;font-size:1.3rem}
+.af-only{align-self:flex-start;margin:8px 0 0;flex:none}
 .af-group,.af-kinds,.af-foot,.af-top,#sheet .tx-search,#sheet .af-name,.af-k{flex:none}
 .af-group{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .af-row{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:12px 16px;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
@@ -1508,7 +1515,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-091012";
+  const APP_VERSION="2026-12-14-091207";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -2522,6 +2529,11 @@ const NO_SPEND=new Set(["Umbuchung"]), SAVE_CAT="Sparen & Investieren", BACK_CAT
 let customCats={};   // eigene Kategorien aus dem gemeinsamen Budget-Bereich (cats)
 const catList=()=>[...CATS,...Object.values(customCats).filter(c=>!CATS.includes(c))];
 const catColor=c=>c==="Sonstiges"?"#94a3b8":(()=>{ const l=catList(); const i=l.indexOf(c); return PALETTE[(i<0?l.length:i)%PALETTE.length]; })();
+// kleine Bildchen je Kategorie (Emoji auf hellem Kategorie-Farbgrund)
+const CAT_EMOJI={"Lebensmittel":"🛒","Essen gehen":"🍔","Wohnen":"🏠","Mobilität":"🚆","Shopping":"🛍️","Freizeit":"🎉","Medien & Abos":"📺","Versicherung":"🛡️","Gesundheit":"❤️‍🩹","Bildung":"🎓","Bargeld":"💶",
+  "Sparen & Investieren":"🐷","Gebühren & Zinsen":"🏦","Umbuchung":"🔄","Gehalt":"💰","Sonstige Einnahmen":"💸","Rückzahlung":"↩️","Sonstiges":"❓","Verträge":"📄","Drogerie":"🧴","Haustiere":"🐾","Kinder":"🎒","Urlaub":"🌴","Reisen":"✈️","Auto":"🚗","Sport":"🏋️","Geschenke":"🎁","Spenden":"🤝","Steuern":"🧾","Kleidung":"👕","Technik":"💻","Haushalt":"🧹","Kredit":"💳","Tanken":"⛽"};
+const catEmoji=c=>CAT_EMOJI[c]||(/essen|food|restaurant/i.test(c)?"🍽️":/auto|kfz/i.test(c)?"🚗":/reise|urlaub/i.test(c)?"🌴":/sport|gym|fitness/i.test(c)?"🏋️":/kind/i.test(c)?"🎒":/tier|hund|katze/i.test(c)?"🐾":"🏷️");
+const catIc=c=>`<span class="cat-ic" style="--cc:${catColor(c)}" aria-hidden="true">${catEmoji(c)}</span>`;
 /* ---------- Kategorien: eigene Regeln > Stichwörter > Claude ---------- */
 // Zahlungsdienstleister: der echte Händler steht im Verwendungszweck (z.B. PAYONE → IKEA)
 const PROC=/\b(payone|adyen|sumup|stripe|worldline|nexi|concardis|vr ?payment|computop|wirecard|ingenico|telecash|first ?data|mollie|unzer|heidelpay|zettle|izettle|square|ccv|elavon|paypal|klarna|sofort|card ?complete|global ?payments|payu|evo payments|easycash|ratepay|billpay|lemonway)\b/i;
@@ -2725,7 +2737,7 @@ function periodTitle(si){
 function planRow(c,b,v,si,past){
   const lv=budLevel(v,b), left=b-v, perDay=!past&&left>0?Math.floor(left/si.daysLeft):0;
   const col=lv===2?"var(--minus)":lv===1?"#d98e30":catColor(c);
-  return `<button type="button" class="bud plan-row${lv===2?" over":lv===1?" near":""}" data-plancat="${esc(c)}" data-sid="${esc(c)}">${sortH("cat")}<span class="cat-name"><span class="dot" style="background:${catColor(c)}"></span>${esc(c)}</span>
+  return `<button type="button" class="bud plan-row${lv===2?" over":lv===1?" near":""}" data-plancat="${esc(c)}" data-sid="${esc(c)}">${sortH("cat")}<span class="cat-name">${catIc(c)}${esc(c)}</span>
     <b class="num">${money(v)}${b?` <span class="of">/ ${money(b)}</span>`:""}</b>
     ${b?`<span class="track"><span style="width:${Math.min(100,v/b*100)}%;background:${col}"></span></span>`:""}
     <small>${b?(lv===2?`${money(-left)} über dem Budget`:past?`${money(left)} übrig geblieben`:`noch ${money(left)}${perDay?` · ${money(perDay)} pro Tag`:""}${lv===1?" · fast aufgebraucht":""}`):"kein Budget"}</small></button>`;
@@ -2899,7 +2911,7 @@ function planCatSheet(c){
       days+=`<p class="pc-day">${esc(fromIso(t.date).toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"}))}</p><ul>`; }
     days+=txRow(t); });
   if(last) days+=`</ul>`;
-  openSheet(`<div class="pc-head"><span class="dot" style="background:${catColor(c)}"></span><h3>${esc(c)}</h3></div>
+  openSheet(`<div class="pc-head">${catIc(c)}<h3>${esc(c)}</h3></div>
     <div class="pc-sum"><b class="num">${money(v)}</b><span>${b?`von ${money(b)} Budget`:"ausgegeben"}</span></div>
     ${b?`<span class="track pc-track"><span style="width:${Math.min(100,v/b*100)}%;background:${col}"></span></span>
     <p class="pc-st${lv===2?" over":""}">${lv===2?`${money(-left)} über dem Budget`:past?`${money(left)} übrig geblieben`:`Noch ${money(left)} frei${lv===1?" · fast aufgebraucht":""}`}</p>`:""}
@@ -2915,7 +2927,7 @@ function budSheet(cat,newCat){
   sheetCtx={type:"bud",cat:cat||null,newCat:!!newCat};
   const cur=cat?(fin.budgets||{})[cat]:null, avg=cat?Math.round((avgSpend()[cat]||0)/100)*100:0;
   openSheet(`<h3>${cat?esc(cat):newCat?"Eigene Kategorie":"Budget festlegen"}</h3>
-    ${cat?"":`<div class="field"><span class="flabel">Kategorie</span><div class="chips" id="budCats">${catList().filter(c=>!INCOME_CATS.has(c)&&!NO_SPEND.has(c)).map(c=>`<button type="button" class="chip" data-bcat="${esc(c)}" aria-pressed="false"><span class="dot" style="background:${catColor(c)}"></span>${esc(c)}</button>`).join("")}<button type="button" class="chip" data-bnew aria-pressed="${!!newCat}">+ Neue Kategorie</button></div>
+    ${cat?"":`<div class="field"><span class="flabel">Kategorie</span><div class="chips" id="budCats">${catList().filter(c=>!INCOME_CATS.has(c)&&!NO_SPEND.has(c)).map(c=>`<button type="button" class="chip" data-bcat="${esc(c)}" aria-pressed="false">${catIc(c)}${esc(c)}</button>`).join("")}<button type="button" class="chip" data-bnew aria-pressed="${!!newCat}">+ Neue Kategorie</button></div>
       <input id="budNewCat" maxlength="24" placeholder="Name der neuen Kategorie, z. B. Hund" autocomplete="off" style="margin-top:8px"${newCat?"":" hidden"}></div>`}
     <label class="amount"><input id="budAmt" inputmode="decimal" placeholder="${avg?(avg/100).toFixed(0):"0"}" value="${cur?(cur/100).toFixed(2).replace(".",","):""}" aria-label="Monatsbudget"><span>€</span></label>
     ${avg?`<p class="note">Im Schnitt der letzten 3 Monate: <b>${money(avg)}</b></p>`:""}
@@ -3022,8 +3034,8 @@ function txSheet(id){
     <div class="orig"><span class="flabel">Original-Abbuchung</span><div class="kv"><span>Empfänger</span><b>${esc(t.name||"–")}</b><span>Verwendungszweck</span><b>${esc(t.text||"–")}</b><span>Betrag</span><b>${money(t.amount)}</b><span>Datum</span><b>${fromIso(t.date).toLocaleDateString("de-DE")}</b></div></div>
     <div class="sheet-actions"><span></span><div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="txSave">Speichern</button></div></div>`);
 }
-const catPickInner=c=>`<span class="dot" style="background:${catColor(c)}"></span><b>${esc(c)}</b><i>Ändern ›</i>`;
-const catChips=cur=>catList().map(c=>`<button type="button" class="chip" data-pcat="${esc(c)}" aria-pressed="${cur===c}"><span class="dot" style="background:${catColor(c)}"></span>${esc(c)}</button>`).join("");
+const catPickInner=c=>`${catIc(c)}<b>${esc(c)}</b><i>Ändern ›</i>`;
+const catChips=cur=>catList().map(c=>`<button type="button" class="chip" data-pcat="${esc(c)}" aria-pressed="${cur===c}">${catIc(c)}${esc(c)}</button>`).join("");
 // Kategorie (und Name) für einen Händler merken
 function rememberMerchant(k,cat,name){
   if(!k) return; if(cat){ fin.rules[k]=cat; finRef("rules/"+k).set(cat).catch(showErr); }
@@ -3147,7 +3159,7 @@ function conForm(key){
     <label class="amount"><input id="cfAmt" inputmode="decimal" placeholder="0,00" value="${c?(c.amount/100).toFixed(2).replace(".",","):""}" aria-label="Betrag"><span>€</span></label>
     <div class="field"><span class="flabel">Wie oft?</span><div class="chips">${RHY.map(r=>`<button type="button" class="chip" data-cfevery="${r[0]}" aria-pressed="${sheetCtx.every===r[0]}">${r[3][0].toUpperCase()+r[3].slice(1)}</button>`).join("")}</div></div>
     <div class="field"><span class="flabel">Nächste Zahlung</span><input type="date" id="cfNext" value="${esc(nx)}"></div>
-    <div class="field"><span class="flabel">Kategorie</span><div class="chips">${catList().filter(x=>!INCOME_CATS.has(x)&&!NO_SPEND.has(x)).map(x=>`<button type="button" class="chip" data-cfcat="${esc(x)}" aria-pressed="${sheetCtx.cat===x}"><span class="dot" style="background:${catColor(x)}"></span>${esc(x)}</button>`).join("")}</div></div>
+    <div class="field"><span class="flabel">Kategorie</span><div class="chips">${catList().filter(x=>!INCOME_CATS.has(x)&&!NO_SPEND.has(x)).map(x=>`<button type="button" class="chip" data-cfcat="${esc(x)}" aria-pressed="${sheetCtx.cat===x}">${catIc(x)}${esc(x)}</button>`).join("")}</div></div>
     <div class="sheet-actions">${c?`<button class="del" type="button" id="cfDel">Löschen</button>`:"<span></span>"}<div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="cfSave">Speichern</button></div></div>`);
 }
 const setConMeta=(k,v)=>{ fin.contracts={...(fin.contracts||{}),[k]:{...((fin.contracts||{})[k]||{}),...v}}; finRef("contracts/"+k).update(v).catch(showErr); render(); };
@@ -3331,13 +3343,15 @@ function afRender(){
   }
   const k=c.view, title={cats:"Kategorien",merch:"Empfänger",accs:"Konten",type:"Typ"}[k];
   let items=[], multi=true, sel=[];
-  if(k==="cats"){ items=catList().map(x=>({id:x,n:x,ic:`<i class="dot" style="background:${catColor(x)}"></i>`})); sel=a.cats||[]; }
+  if(k==="cats"){ const cnt={}; allTx().forEach(t=>{ if(t.ex) return; const c=catOfC(t); cnt[c]=(cnt[c]||0)+1; });
+    items=catList().map(x=>({id:x,n:x,ic:catIc(x),sub:cnt[x]?`${cnt[x]} passende ${cnt[x]===1?"Buchung":"Buchungen"}`:""})); sel=a.cats||[]; }
   if(k==="merch"){ items=afMerchants().slice(0,250).map(o=>({id:o.k,n:o.n,ic:txLogo(o.t,catOfC(o.t)),sub:`${o.c} ${o.c===1?"Buchung":"Buchungen"}`})); sel=a.merch||[]; }
   if(k==="accs"){ items=Object.entries(fin.accounts||{}).map(([id,x])=>({id,n:x.name,ic:`<span class="af-logo">${bankLogo(x)}</span>`,sub:[x.bank,ATYPES[atypeOf(x)][0]].filter(Boolean).join(" · ")})); sel=a.accs||[]; }
   if(k==="type"){ items=AF_TYPE.map(([id,n])=>({id,n})); multi=false; sel=[a.type||"all"]; }
   const allLbl={cats:"Alle Kategorien",merch:"Alle Empfänger",accs:"Alle Konten"}[k];
   openSheet(`<div class="af-top"><button type="button" class="tx-back" data-afback>‹ Zurück</button><b>${title}</b><button type="button" class="tx-edit" data-afback>Fertig</button></div>
-    ${k==="merch"?`<label class="tx-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><input type="search" id="afMq" placeholder="Empfänger suchen" autocomplete="off"></label>`:""}
+    ${k==="merch"||k==="cats"?`<label class="tx-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><input type="search" id="afMq" placeholder="${k==="cats"?"Kategorie suchen …":"Empfänger suchen"}" autocomplete="off"></label>
+      <button type="button" class="chip af-only" data-afonly aria-pressed="false">nur ausgewählte anzeigen</button>`:""}
     <div class="af-group af-list">${multi?`<button type="button" class="af-opt" data-afall><span class="af-n"><b>${allLbl}</b></span><i class="af-check" aria-checked="${!sel.length}"></i></button>`:""}
       ${items.map(x=>`<button type="button" class="af-opt" data-afopt="${esc(x.id)}" data-afn="${esc(String(x.n).toLowerCase())}">${x.ic||""}<span class="af-n"><b>${esc(x.n)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:""}</span><i class="af-check" aria-checked="${sel.includes(x.id)}"></i></button>`).join("")}</div>
     <p class="af-count" id="afCount" style="text-align:center">${afCountTxt()}</p>`);
@@ -3356,14 +3370,14 @@ function anaSheet(id){
     sheetCtx={type:"ana"};
     return openSheet(`<h3>${esc(m.label)} ${m.d.getFullYear()}</h3><span class="big-amt">${money(m.out)}</span><p class="note">ausgegeben${p.out?(Math.abs(m.out-p.out)<100?` · etwa so viel wie im ${esc(p.label)}`:` · ${m.out>p.out?"▲":"▼"} ${money(Math.abs(m.out-p.out))} ${m.out>p.out?"mehr":"weniger"} als im ${esc(p.label)}`):""}</p>
       <div class="kv"><span>Einnahmen</span><b>${money(m.inc)}</b><span>Gespart / angelegt</span><b>${money(m.saved)}</b><span>Übrig</span><b style="color:${m.inc-m.out-m.saved<0?"var(--minus)":"var(--ink)"}">${money(m.inc-m.out-m.saved)}</b></div>
-      <div class="field"><span class="flabel">Kategorien</span><div class="hbars">${l.map(([c,v])=>`<p><span><i class="dot" style="background:${catColor(c)}"></i>${esc(c)}</span><b class="num">${money(v)}</b><em><i style="width:${(v/mx*100).toFixed(1)}%;background:${catColor(c)}"></i></em></p>`).join("")||`<p class="note">Keine Ausgaben.</p>`}</div></div>
+      <div class="field"><span class="flabel">Kategorien</span><div class="hbars">${l.map(([c,v])=>`<p><span>${catIc(c)}${esc(c)}</span><b class="num">${money(v)}</b><em><i style="width:${(v/mx*100).toFixed(1)}%;background:${catColor(c)}"></i></em></p>`).join("")||`<p class="note">Keine Ausgaben.</p>`}</div></div>
       <div class="field"><span class="flabel">Wo am meisten</span><div class="pay-list">${Object.entries(mer).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([n,v])=>`<p class="pay-r"><span>${esc(n)}</span><b class="num">${money(v)}</b></p>`).join("")}</div></div>
       <div class="field"><span class="flabel">Größte Ausgaben</span><ul class="tx-card">${big.map(t=>txRow(t,true)).join("")}</ul></div>`); }
   if(id==="avg"){ const avg={}; for(let i=1;i<=nAvg;i++) Object.entries(monthStats(i).byCat).forEach(([c,v])=>avg[c]=(avg[c]||0)+v/nAvg); const l=Object.entries(avg).sort((a,b)=>b[1]-a[1]), t=sum(l.map(x=>x[1])), mx=l[0]?l[0][1]:1;
     sheetCtx={type:"ana"};
     return openSheet(`<h3>Durchschnitt pro Monat</h3><div class="ana-donut">${donutSVG(l.map(([c,v])=>({v,col:catColor(c)})),150,18)}<span><b class="num">${money(Math.round(t))}</b><small>pro Monat</small></span></div>
       <p class="note" style="text-align:center">aus den letzten ${nAvg>1?nAvg+" abgeschlossenen Monaten":"abgeschlossenen Monat"}</p>
-      <div class="hbars">${l.map(([c,v])=>`<p><span><i class="dot" style="background:${catColor(c)}"></i>${esc(c)}</span><b class="num">${money(Math.round(v))} <small>${pct(v,t)} %</small></b><em><i style="width:${(v/mx*100).toFixed(1)}%;background:${catColor(c)}"></i></em></p>`).join("")}</div>`); }
+      <div class="hbars">${l.map(([c,v])=>`<p><span>${catIc(c)}${esc(c)}</span><b class="num">${money(Math.round(v))} <small>${pct(v,t)} %</small></b><em><i style="width:${(v/mx*100).toFixed(1)}%;background:${catColor(c)}"></i></em></p>`).join("")}</div>`); }
   if(id==="months"||id==="spend"){ const rows=Array.from({length:12},(_,i)=>monthStats(11-i)).filter((m,i,a)=>m.n||i===a.length-1).map(m=>({label:m.short,in:m.inc,out:m.out,m}));
     const ser=id==="spend"?[{key:"out",col:COL_OUT,n:"Ausgaben"}]:[{key:"in",col:COL_IN,n:"Einnahmen"},{key:"out",col:COL_OUT,n:"Ausgaben"}];
     sheetCtx={type:"ana"};
@@ -3390,7 +3404,7 @@ function anaSheet(id){
       <div class="sheet-actions"><span></span><div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="emSave">Speichern</button></div></div>`); }
   if(id.startsWith("own:")){ const aid=id.slice(4), a=(fin.analyses||{})[aid]; if(!a) return; const r=runAna(a); sheetCtx={type:"ana"};
     let body="";
-    if(a.kind==="dist"){ const t=sum(r.list.map(x=>x[1])), mx=r.list[0]?r.list[0][1]:1; body=`<div class="ana-donut">${donutSVG(r.list.map(([c,v])=>({v,col:catColor(c)})),150,18)}<span><b class="num">${money(t)}</b></span></div><div class="hbars">${r.list.map(([c,v])=>`<p><span><i class="dot" style="background:${catColor(c)}"></i>${esc(c)}</span><b class="num">${money(v)} <small>${pct(v,t)} %</small></b><em><i style="width:${(v/mx*100).toFixed(1)}%;background:${catColor(c)}"></i></em></p>`).join("")}</div>`; }
+    if(a.kind==="dist"){ const t=sum(r.list.map(x=>x[1])), mx=r.list[0]?r.list[0][1]:1; body=`<div class="ana-donut">${donutSVG(r.list.map(([c,v])=>({v,col:catColor(c)})),150,18)}<span><b class="num">${money(t)}</b></span></div><div class="hbars">${r.list.map(([c,v])=>`<p><span>${catIc(c)}${esc(c)}</span><b class="num">${money(v)} <small>${pct(v,t)} %</small></b><em><i style="width:${(v/mx*100).toFixed(1)}%;background:${catColor(c)}"></i></em></p>`).join("")}</div>`; }
     else if(a.kind==="io") body=`<span class="ana-leg"><span><i style="background:${COL_IN}"></i>Einnahmen</span><span><i style="background:${COL_OUT}"></i>Ausgaben</span></span>${barDetail(r.rows,[{key:"in",col:COL_IN,n:"Einnahmen"},{key:"out",col:COL_OUT,n:"Ausgaben"}])}`;
     else body=barDetail(r.ms.map(m=>({label:m.short,v:a.type==="in"?m.inc:m.out})),[{key:"v",col:a.type==="in"?COL_IN:COL_OUT,n:a.type==="in"?"Einnahmen":"Ausgaben"}]);
     const f=anaFilter(a), list=allTx().filter(t=>!t.ex&&f(t)).sort((x,y)=>y.date.localeCompare(x.date)).slice(0,30);
@@ -3438,6 +3452,8 @@ document.addEventListener("click",e=>{
   if(sheetCtx&&sheetCtx.type==="anaform"){ const c=sheetCtx, a=c.a;
     const pk=t.closest("[data-afpick]"); if(pk){ a.name=($("#afName")||{}).value??a.name; c.view=pk.dataset.afpick; afRender(); $("#sheet").scrollTop=0; return; }
     if(t.closest("[data-afback]")){ c.view="main"; afRender(); return; }
+    const on=t.closest("[data-afonly]"); if(on){ const v=on.getAttribute("aria-pressed")!=="true"; on.setAttribute("aria-pressed",String(v)); const l=a[{cats:"cats",merch:"merch"}[c.view]]||[];
+      document.querySelectorAll("[data-afopt]").forEach(b=>b.hidden=v&&!l.includes(b.dataset.afopt)); const al=document.querySelector("[data-afall]"); if(al) al.hidden=v; return; }
     const key={cats:"cats",merch:"merch",accs:"accs"}[c.view];
     if(t.closest("[data-afall]")&&key){ a[key]=[]; document.querySelectorAll(".af-list .af-check").forEach(x=>x.setAttribute("aria-checked","false")); document.querySelector("[data-afall] .af-check").setAttribute("aria-checked","true"); $("#afCount").textContent=afCountTxt(); if(window.OursHaptic) OursHaptic(); return; }
     const op=t.closest("[data-afopt]"); if(op){ const v=op.dataset.afopt;
