@@ -1450,7 +1450,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-084502";
+  const APP_VERSION="2026-12-14-084918";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -2500,7 +2500,7 @@ function cleanText(str,acc){
 function merchant(t){
   const acc=fin.accounts[t.acc], name=String(t.name||""), text=String(t.text||""), proc=!name||PROC.test(name);
   const br=BRANDS.find(([re])=>re.test(name))||(proc?BRANDS.find(([re])=>re.test(text)):null);
-  if(br) return {label:br[1],cat:br[2],proc};
+  if(br) return {label:br[1],cat:br[2],proc,brand:true};
   if(proc){ const star=name.match(/\*\s*(.+)$/); if(star){ const w=cleanText(star[1],acc).split(" ").filter(Boolean).slice(0,4).map(titleCase).join(" "); if(w) return {label:w,cat:null,proc}; }
     const m=text.match(/(?:ihr einkauf bei|einkauf bei|purchase at|zahlung an)\s+([^,.;]+)/i); const src=m?m[1]:text;
     const w=cleanText(src,acc).split(" ").filter(Boolean).slice(0,3).map(titleCase).join(" "); if(w) return {label:w,cat:null,proc}; }
@@ -2510,7 +2510,21 @@ function merchant(t){
 const keyOf=l=>String(l||"").toLowerCase().replace(/[^a-z0-9äöüß]+/g," ").trim().replace(/[.#$\[\]\/]/g,"_").slice(0,60);
 const merchKey=t=>keyOf(merchant(t).label);
 const aiOf=k=>{ const a=fin.ai&&fin.ai[k]; return a&&a.n?a:null; };
-const displayName=t=>{ if(t.src==="manual"||t.src==="rec") return t.name; const k=merchKey(t), a=aiOf(k); return (fin.alias&&fin.alias[k])||(a&&a.n)||merchant(t).label; };
+/* Anzeigename kurz halten: nur der Name – ohne Ort, Filiale, „Deutschland“, „Vorstand“ usw. (Details stehen beim Antippen).
+   Der Schlüssel (merchKey) bleibt unverändert, damit gemerkte Kategorien, Namen und Verträge weiter passen. */
+const NAME_DROP=new Set(["vorstand","zentrale","filiale","fil","niederlassung","deutschland","germany","dtl","de","nr","gmbh","ag","online","shop","store","sagt","danke","zahlung","bezahlung","abbuchung","beitrag","beitraege","beiträge","mitgliedsbeitrag","rechnung","kundennr","kd"]);
+const NAME_FIX={baeckerei:"Bäckerei",baecker:"Bäcker",gaststaette:"Gaststätte",getraenke:"Getränke",moebel:"Möbel",buecher:"Bücher",fleischerei:"Fleischerei",kuche:"Küche",cafe:"Café",fuer:"für",muenchen:"München",nuernberg:"Nürnberg",schuhe:"Schuhe",strasse:"Straße"};
+const CITIES=new Set(("berlin hamburg münchen muenchen köln koeln frankfurt stuttgart düsseldorf duesseldorf leipzig dortmund essen bremen dresden hannover nürnberg nuernberg duisburg bochum wuppertal bielefeld bonn münster muenster mannheim karlsruhe augsburg wiesbaden mönchengladbach gelsenkirchen aachen braunschweig kiel chemnitz halle magdeburg freiburg krefeld mainz lübeck luebeck erfurt oberhausen rostock kassel hagen potsdam saarbrücken hamm ludwigshafen oldenburg mülheim osnabrück leverkusen darmstadt heidelberg solingen herne regensburg neuss paderborn ingolstadt offenbach fürth fuerth würzburg wuerzburg ulm heilbronn pforzheim wolfsburg göttingen bottrop reutlingen koblenz bremerhaven recklinghausen erlangen bergisch remscheid jena trier salzgitter moers siegen hildesheim cottbus gütersloh kaiserslautern witten schwerin bamberg bayreuth hof coburg ansbach schwabach forchheim höchstadt hoechstadt herzogenaurach kalchreuth eckental baiersdorf heroldsberg lauf zirndorf stein roth neumarkt amberg weiden passau landshut rosenheim kempten memmingen kaufbeuren aschaffenburg schweinfurt dachau freising erding garching bad aisch uttenreuth buckenhof spardorf möhrendorf adelsdorf röttenbach weisendorf großenseebach").split(" "));
+function tidyName(label,raw){
+  const ws=String(label||"").split(" ").filter(Boolean).map(w=>NAME_FIX[w.toLowerCase()]||w), up=String(raw||""), out=[];
+  ws.forEach((w,i)=>{ const l=w.toLowerCase(); if(i>0&&(NAME_DROP.has(l)||CITIES.has(l)||/^\d+$/.test(l))) return; if(i===0&&NAME_DROP.has(l)&&ws.length>1) return; out.push(w); });
+  const res=(out.length?out:ws).slice(0,3).map(w=>w.length<=3&&/^[a-zäöü]+$/i.test(w)&&new RegExp("(^|[^A-ZÄÖÜ])"+w.toUpperCase()+"([^A-ZÄÖÜ]|$)").test(up)&&!/^(und|der|die|das|von|bei|im|am|zum|zur|für|fur)$/i.test(w)?w.toUpperCase():w);
+  // Bindestrich-Wörter wie „Verkehrs-aktiengesellschaft“ am Ende weglassen, wenn schon ein Name davor steht
+  if(res.length>1&&/-/.test(res[res.length-1])&&res[res.length-1].length>14) res.pop();
+  return res.join(" ");
+}
+const displayName=t=>{ if(t.src==="manual"||t.src==="rec") return t.name; const k=merchKey(t), a=aiOf(k); if(fin.alias&&fin.alias[k]) return fin.alias[k]; if(a&&a.n) return a.n;
+  const m=merchant(t); return m.brand?m.label:tidyName(m.label,`${t.name||""} ${t.text||""}`); };
 /* Saubere Namen wie bei Finanzguru: Claude (über den Helfer, mode "fin-name") liest Empfänger + Verwendungszweck und liefert
    Firmenname, Kategorie und Webseite fürs Logo. Einmal je Händler, gespeichert in fin.ai/<händler> = {n, c, s (sicher), d (Webseite)}. */
 let aiBusy=false;
@@ -2768,11 +2782,28 @@ const MERCH_DOM=[[/\brewe\b/i,"rewe.de"],[/\bedeka\b/i,"edeka.de"],[/\baldi\b.*s
   [/openai|chatgpt/i,"openai.com"],[/dropbox/i,"dropbox.com"],[/airbnb/i,"airbnb.de"],[/booking\.com/i,"booking.com"],[/lufthansa/i,"lufthansa.com"],[/ryanair/i,"ryanair.com"],[/eurowings/i,"eurowings.com"],
   [/\bsixt\b/i,"sixt.de"],[/share ?now/i,"share-now.com"],[/\btier\b|\blime\b/i,"li.me"],[/\bbolt\b/i,"bolt.eu"],[/deichmann/i,"deichmann.com"],[/\bc ?& ?a\b/i,"c-and-a.com"],[/\bnike\b/i,"nike.com"],
   [/\badidas\b/i,"adidas.de"],[/\bxxxlutz\b/i,"xxxlutz.de"],[/\bpoco\b/i,"poco.de"],[/^action\b/i,"action.com"],[/\btedi\b/i,"tedi.com"],[/\bkik\b/i,"kik.de"],[/\bvinted\b/i,"vinted.de"],
-  [/kleinanzeigen/i,"kleinanzeigen.de"],[/\bsparkasse\b/i,"sparkasse.de"],[/\bing\b/i,"ing.de"],[/\bdkb\b/i,"dkb.de"],[/\bn26\b/i,"n26.com"],[/\bdeka\b/i,"deka.de"]];
+  [/kleinanzeigen/i,"kleinanzeigen.de"],[/ig ?metall/i,"igmetall.de"],[/\bver\.?di\b/i,"verdi.de"],[/ig ?bce/i,"igbce.de"],[/\badac\b/i,"adac.de"],[/\bsky\b/i,"sky.de"],
+  [/deutsche post|\bdhl\b/i,"dhl.de"],[/\bhermes\b/i,"myhermes.de"],[/\bdpd\b/i,"dpd.com"],[/\bups\b/i,"ups.com"],[/\bdrk\b|rotes kreuz/i,"drk.de"],[/unicef/i,"unicef.de"],[/\bwwf\b/i,"wwf.de"],
+  [/knappschaft/i,"knappschaft.de"],[/\bikk\b/i,"ikk.de"],[/hanse ?merkur/i,"hansemerkur.de"],[/\bwgv\b/i,"wgv.de"],[/\bcheck24\b/i,"check24.de"],[/\bvag\b/i,"vag.de"],[/\bmvg\b/i,"mvg.de"],
+  [/\bbvg\b/i,"bvg.de"],[/\bhvv\b/i,"hvv.de"],[/\bvgn\b/i,"vgn.de"],[/estw|stadtwerke erlangen/i,"estw.de"],[/\bn-ergie\b|nergie/i,"n-ergie.de"],[/finanzamt/i,"finanzamt.de"],[/bundeskasse/i,"zoll.de"],
+  [/\bgez\b|beitragsservice/i,"rundfunkbeitrag.de"],[/\bwise\b/i,"wise.com"],[/revolut/i,"revolut.com"],[/\bsumup\b/i,"sumup.com"],[/\bfressnapf\b/i,"fressnapf.de"],[/\bbudni\b/i,"budni.de"],
+  [/\bsparkasse\b/i,"sparkasse.de"],[/\bing\b/i,"ing.de"],[/\bdkb\b/i,"dkb.de"],[/\bn26\b/i,"n26.com"],[/\bdeka\b/i,"deka.de"]];
 const merchDomain=t=>{ const a=aiOf(merchKey(t)); if(a&&a.d) return a.d; const n=`${displayName(t)||""} ${t.name||""}`; const h=MERCH_DOM.find(([rx])=>rx.test(n)); return h?h[1]:null; };
+// Kein bekanntes Unternehmen: Webseite aus dem Namen raten (igmetall.de, …) und nur ein echtes Symbol zeigen – sonst bleibt der Buchstabe
+const slugOf=n=>String(n||"").toLowerCase().normalize("NFD").replace(/([aou])\u0308/g,"$1e").replace(/[\u0300-\u036f]/g,"").replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").replace(/ß/g,"ss").replace(/&/g,"und").replace(/[^a-z0-9]+/g,"");
+function guessDomain(t,c){
+  const n=displayName(t); if(!n||n.length<3) return null; const ws=n.split(" ");
+  // Privatpersonen nicht raten (Vor- und Nachname ohne Abkürzung bei Überweisungen)
+  if(ws.length===2&&ws.every(w=>/^[A-ZÄÖÜ][a-zäöüß]+$/.test(w))&&/^(Sonstiges|Sonstige Einnahmen|Gehalt|Umbuchung|Rückzahlung)$/.test(c)) return null;
+  const sl=slugOf(n); return sl.length>=3&&sl.length<=30?sl:null;
+}
+window.logoOk=img=>{ if(img.naturalWidth&&img.naturalWidth<16) logoErr(img); };
 function txLogo(t,c){
   const d=merchDomain(t), letter=esc((displayName(t)||c||"?").slice(0,1).toUpperCase());
-  return `<span class="ico" style="background:${catColor(c)}">${letter}${d?`<img alt="" loading="lazy" referrerpolicy="no-referrer" class="fav" src="https://www.google.com/s2/favicons?domain=${d}&sz=128" data-next="https://icons.duckduckgo.com/ip3/${d}.ico" onerror="logoErr(this)">`:""}</span>`;
+  if(d) return `<span class="ico" style="background:${catColor(c)}">${letter}<img alt="" loading="lazy" referrerpolicy="no-referrer" class="fav" src="https://www.google.com/s2/favicons?domain=${d}&sz=128" data-next="https://icons.duckduckgo.com/ip3/${d}.ico" onerror="logoErr(this)"></span>`;
+  const g=guessDomain(t,c);
+  // geraten: DuckDuckGo liefert bei unbekannten Seiten einen Fehler (dann .com versuchen, dann Buchstabe)
+  return `<span class="ico" style="background:${catColor(c)}">${letter}${g?`<img alt="" loading="lazy" referrerpolicy="no-referrer" class="fav" src="https://icons.duckduckgo.com/ip3/${g}.de.ico" data-next="https://icons.duckduckgo.com/ip3/${g}.com.ico" onerror="logoErr(this)" onload="logoOk(this)">`:""}</span>`;
 }
 function txRow(t,showAcc){
   const c=catOfC(t), pos=t.amount>0, acc=showAcc&&t.acc&&fin.accounts[t.acc]?fin.accounts[t.acc].name:"";

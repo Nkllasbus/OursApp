@@ -766,13 +766,13 @@ Lieber "Sonstiges" als eine falsche Kategorie.`;
         name: { type: "string" }, cat: { type: "string", enum: cats }, sure: { type: "boolean" }, domain: { type: "string" } } } } } };
     const system = `Du bereinigst Bankumsätze aus Deutschland, damit man sofort sieht, wer das Geld bekommen hat – so wie die App Finanzguru.
 Jeder Umsatz: Empfänger | Verwendungszweck | Betrag (negativ = Ausgabe). Antworte für jeden Umsatz in derselben Reihenfolge:
-- name: der kurze, bekannte Name des Unternehmens oder Ladens, so wie Menschen ihn nennen (z.B. "REWE", "McDonald's", "Deutsche Bahn", "VAG Nürnberg", "Bäckerei Trapper", "Netflix", "Amazon", "Sparkasse").
-  Keine Rechtsform (GmbH, AG, S.a.r.l.), keine Ortsnamen, Filialnummern, Kartennummern, Daten oder Zahlungsdienste.
+- name: nur der kurze, bekannte Name des Unternehmens, Ladens oder Vereins, so wie Menschen ihn nennen (z.B. "REWE", "McDonald's", "Deutsche Bahn", "VAG", "IG Metall", "Bäckerei Trapper", "Netflix", "Amazon", "Sparkasse").
+  So kurz wie möglich: keine Rechtsform (GmbH, AG, S.a.r.l.), keine Orte oder Stadtteile, keine Zusätze wie "Vorstand", "Filiale", "Deutschland", keine Nummern, Daten oder Zahlungsdienste.
   Bei PayPal, Klarna, SumUp, Stripe, Adyen u.ä.: den eigentlichen Händler aus dem Verwendungszweck nehmen. Nur wenn wirklich keiner erkennbar ist: "PayPal" usw.
   Bei Privatpersonen: Vor- und Nachname, normal geschrieben (z.B. "Hans Meier"). Gehalt: Name des Arbeitgebers. Eigene Umbuchungen: "Umbuchung".
   Schreibweise wie das Unternehmen selbst (Groß-/Kleinschreibung), höchstens 30 Zeichen.
 - cat: genau eine Kategorie aus der Liste. sure = true nur, wenn eindeutig. Sonst "Sonstiges" und sure = false.
-- domain: die Hauptwebseite des Unternehmens ohne https und www (z.B. "rewe.de", "mcdonalds.de", "bahn.de"), nur wenn du sie sicher kennst, sonst "".`;
+- domain: die Hauptwebseite ohne https und www (z.B. "rewe.de", "mcdonalds.de", "bahn.de", "igmetall.de") – auch für Vereine, Gewerkschaften, Behörden, Krankenkassen, kleine Läden und Restaurants, wenn sie eine eigene Webseite haben. Nur bei Privatpersonen oder wenn du es nicht weißt: "".`;
     const out = await callClaude(env.ANTHROPIC_API_KEY, system, items.map((x, i) => `${i + 1}. ${x.n} | ${x.t} | ${(x.a / 100).toFixed(2)} €`).join("\n"), schema);
     const list = Array.isArray(out.items) ? out.items : [];
     return { items: items.map((_, i) => { const r = list[i] || {}; return { name: String(r.name || "").slice(0, 40), cat: r.cat || "Sonstiges", sure: !!r.sure,
