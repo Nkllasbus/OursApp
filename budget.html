@@ -2161,7 +2161,7 @@ function render(){
           return `<button type="button" class="acc-row" data-acc="${esc(a.id)}"><span class="logo-wrap${OursBank.busyAccs.has(a.id)?" loading":""}">${bankLogo(a)}</span><span class="m"><b>${esc(a.name)}</b><small>${esc([a.bank,ATYPES[t][0],a.iban?maskIban(a.iban):""].filter(Boolean).join(" · "))}</small></span><span class="v" style="color:${(a.balance||0)<0?"var(--minus)":"var(--ink)"}">${a.balance!=null?money(a.balance):"–"}</span><i class="chev">›</i></button>`; }).join("")}</div></div>`; };
       h+=grp("Tägliche Konten",accs.filter(a=>!ATYPES[atypeOf(a)][1]),"daily")+grp("Sparkonten",accs.filter(a=>ATYPES[atypeOf(a)][1]),"save");
       h+=`<div class="acc-list"><button type="button" class="acc-row add" data-fab="bank">+ Konto hinzufügen</button></div>`;
-      if(last) h+=`<p class="last-upd">Zuletzt aktualisiert: ${esc(updLabel(last))}</p>`;
+      if(last) h+=`<p class="last-upd">Zuletzt aktualisiert: ${esc(updLabel(last))}${lastNew!=null?` · ${lastNew} ${lastNew===1?"neuer Umsatz":"neue Umsätze"}`:""}</p>`;
   } else {
     h+=`<div class="hero"><span class="lbl">Deine Konten</span><p class="hint" style="font-size:.9rem;color:var(--ink)">Verbinde dein Bankkonto oder leg ein Konto manuell an.</p>
       <div class="fchips"><button class="btn primary" type="button" data-fab="bank">🏦 Konto verbinden</button><button class="btn" type="button" data-fab="manualacc">✏️ Manuell anlegen</button></div>
@@ -2260,17 +2260,17 @@ function savePicked(){
   closeSheet(); render(); syncAll(true);
 }
 // Aktualisieren macht der gemeinsame Kern (OursBank in auth.js) – hier nur Anzeige und Takt
-let syncing=false;
+let syncing=false, lastNew=null;   // lastNew: neue Umsätze beim letzten Runterziehen
 OursBank.on(b=>{ syncing=b; render(); });
 async function syncAll(manual){
   if(!Object.keys(fin.eb||{}).length) return;
   const r=await OursBank.sync({manual,fin}).catch(e=>({errs:[e.message]}));
   if(!r||r.skipped) return;
   render();
-  const info=r.got?` Die Bank hat ${r.got} ${r.got===1?"Umsatz":"Umsätze"} geschickt, der neueste ist vom ${fromIso(r.newest).toLocaleDateString("de-DE")}${r.pend?` (${r.pend} vorgemerkt)`:""}.`:" Die Bank hat keine Umsätze geschickt.";
+  if((manual||r.nNew)&&!r.limited&&!(r.errs&&r.errs.length)){ lastNew=r.nNew||0; render(); }
   if(r.limited&&manual) say("Die Bank erlaubt gerade keine weiteren Abrufe. Ours versucht es in 15 Minuten automatisch wieder.",9000);
   else if(r.errs&&r.errs.length&&manual) say(r.errs[0],9000);
-  else if(manual) say((r.nNew?`${r.nNew} ${r.nNew===1?"neuer Umsatz":"neue Umsätze"} geladen.`:"Keine neuen Umsätze.")+info,9000);
+  return r;
 }
 // solange die Seite offen und sichtbar ist: jede Minute aktualisieren
 setInterval(()=>{ if(!document.hidden&&finLoaded) syncAll(false); },60e3);
@@ -2286,7 +2286,9 @@ setInterval(()=>{ if(!document.hidden&&finLoaded) syncAll(false); },60e3);
     e.preventDefault(); d=dy*.55; show(d); if(!armed&&d>=GO){ armed=true; label(); if(window.OursHaptic) OursHaptic(); } else if(armed&&d<GO){ armed=false; label(); } },{passive:false});
   sc.addEventListener("touchend",async()=>{ if(y0==null) return; y0=null;
     if(!armed){ reset(); return; } armed=false; busy=true; label(); ic.style.transform=""; ptr.classList.add("spin"); sc.style.transition=ptr.style.transition="transform .25s"; show(GO+10);
-    try{ await syncAll(true); }catch(e){} busy=false; ptr.classList.remove("spin"); reset(); });
+    let r=null; try{ r=await syncAll(true); }catch(e){} busy=false; ptr.classList.remove("spin");
+    if(r&&!r.skipped&&lastNew!=null&&!r.limited&&!(r.errs&&r.errs.length)){ txt.textContent=`${lastNew} ${lastNew===1?"neuer Umsatz":"neue Umsätze"}`; await new Promise(x=>setTimeout(x,900)); }
+    reset(); });
 })();
 
 /* ---------- Mitteilungen ---------- */
