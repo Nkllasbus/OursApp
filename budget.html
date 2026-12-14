@@ -225,6 +225,17 @@ header{border-bottom:0!important}
   -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
   -webkit-mask-composite:xor;animation:logoSpin 1s linear infinite}
 @keyframes logoSpin{to{--spin:360deg}}
+.acc-gh{width:100%;border:0;background:none;font:inherit;color:var(--ink);cursor:pointer;text-align:left}
+.acc-gh h2{display:flex;align-items:center;gap:6px}
+.gchev{font-style:normal;color:var(--muted);font-size:1.2rem;font-weight:500;transition:transform .25s;display:inline-block;transform:rotate(90deg)}
+.acc-grp.closed .gchev{transform:none}
+.acc-list[hidden]{display:none}
+/* Zum Aktualisieren ziehen */
+.panel{position:relative}
+.ptr{position:absolute;left:50%;top:0;z-index:5;width:34px;height:34px;border-radius:50%;background:var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.12);display:grid;place-items:center;color:var(--tint,var(--accent));opacity:0;transform:translate(-50%,-44px);pointer-events:none}
+.ptr svg{width:20px;height:20px}
+.ptr.spin svg{animation:ptrSpin .8s linear infinite}
+@keyframes ptrSpin{to{transform:rotate(360deg)}}
 .acc-grp{display:flex;flex-direction:column;gap:8px}
 .acc-gh{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 4px}
 .acc-gh h2{margin:0;font-size:1.15rem;font-weight:700}
@@ -2122,6 +2133,9 @@ let tab="overview";
 addEventListener("ours-tab",e=>{ tab=e.detail; $("#list").scrollTop=0; render(); });
 const SOON_TXT={contracts:["📄","Verträge","Hier kommen deine Verträge und Abos hin."],budgets:["🎯","Budgets","Hier teilst du bald dein Geld auf Kategorien auf."],analysis:["📊","Analyse","Hier siehst du bald, wofür dein Geld draufgeht."]};
 
+// eingeklappte Kontogruppen (nur auf diesem Gerät gemerkt)
+let collapsed={}; try{ collapsed=JSON.parse(localStorage.getItem("budget.collapsed")||"{}")||{}; }catch(e){}
+
 /* ---------- Anzeige: Konten ---------- */
 function render(){
   $("#fab").hidden=tab!=="overview";
@@ -2136,10 +2150,10 @@ function render(){
     h+=`<div class="hero"><div class="hero-row"><span class="lbl">Gesamtsaldo</span>${sessions?`<button class="sync${syncing?" spin":""}" type="button" id="syncBtn"${syncing?" disabled":""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18 3v4h-4M6 21v-4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${syncing?"Lädt …":ago(last)}</button>`:""}</div>
       <span class="total num" style="color:${total>=0?"var(--ink)":"var(--minus)"}">${money(total)}</span>
     </div>`;
-      const grp=(title,list)=>{ if(!list.length) return ""; const sum=list.reduce((x,a)=>x+(a.balance||0),0);
-        return `<div class="acc-grp"><div class="acc-gh"><h2>${title}</h2><b class="num" style="color:${sum<0?"var(--minus)":"var(--ink)"}">${money(sum)}</b></div><div class="acc-list">${list.sort((a,b)=>(b.balance||0)-(a.balance||0)).map(a=>{ const t=atypeOf(a);
+      const grp=(title,list,gid)=>{ if(!list.length) return ""; const sum=list.reduce((x,a)=>x+(a.balance||0),0), open=!collapsed[gid];
+        return `<div class="acc-grp${open?"":" closed"}"><button type="button" class="acc-gh" data-grp="${gid}" aria-expanded="${open}"><h2>${title}<i class="gchev" aria-hidden="true">›</i></h2><b class="num" style="color:${sum<0?"var(--minus)":"var(--ink)"}">${money(sum)}</b></button><div class="acc-list"${open?"":" hidden"}>${list.sort((a,b)=>(b.balance||0)-(a.balance||0)).map(a=>{ const t=atypeOf(a);
           return `<button type="button" class="acc-row" data-acc="${esc(a.id)}"><span class="logo-wrap${OursBank.busyAccs.has(a.id)?" loading":""}">${bankLogo(a)}</span><span class="m"><b>${esc(a.name)}</b><small>${esc([a.bank,ATYPES[t][0],a.iban?maskIban(a.iban):""].filter(Boolean).join(" · "))}</small></span><span class="v" style="color:${(a.balance||0)<0?"var(--minus)":"var(--ink)"}">${a.balance!=null?money(a.balance):"–"}</span><i class="chev">›</i></button>`; }).join("")}</div></div>`; };
-      h+=grp("Tägliche Konten",accs.filter(a=>!ATYPES[atypeOf(a)][1]))+grp("Sparkonten",accs.filter(a=>ATYPES[atypeOf(a)][1]));
+      h+=grp("Tägliche Konten",accs.filter(a=>!ATYPES[atypeOf(a)][1]),"daily")+grp("Sparkonten",accs.filter(a=>ATYPES[atypeOf(a)][1]),"save");
       h+=`<div class="acc-list"><button type="button" class="acc-row add" data-fab="bank">+ Konto hinzufügen</button></div>`;
   } else {
     h+=`<div class="hero"><span class="lbl">Deine Konten</span><p class="hint" style="font-size:.9rem;color:var(--ink)">Verbinde dein Bankkonto oder leg ein Konto manuell an.</p>
@@ -2253,6 +2267,18 @@ async function syncAll(manual){
 }
 // solange die Seite offen und sichtbar ist: jede Minute aktualisieren
 setInterval(()=>{ if(!document.hidden&&finLoaded) syncAll(false); },60e3);
+// Zum Aktualisieren nach unten ziehen (wie in vielen Apps): oben am Anfang der Liste ziehen, loslassen ab 70 px
+(()=>{ const sc=$("#list"), ptr=document.createElement("div"); ptr.className="ptr"; ptr.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  sc.parentNode.insertBefore(ptr,sc); const MAX=110, GO=70; let y0=null, d=0, armed=false, busy=false;
+  const show=v=>{ ptr.style.transform=`translate(-50%,${Math.min(v,MAX)-44}px) rotate(${v*3}deg)`; ptr.style.opacity=Math.min(1,v/GO); sc.style.transform=v?`translateY(${Math.min(v,MAX)*.6}px)`:""; };
+  const reset=()=>{ sc.style.transition=ptr.style.transition="transform .3s,opacity .3s"; show(0); setTimeout(()=>{ sc.style.transition=ptr.style.transition=""; },320); };
+  sc.addEventListener("touchstart",e=>{ if(busy||sc.scrollTop>0||tab!=="overview"||!Object.keys(fin.eb||{}).length) return; y0=e.touches[0].clientY; d=0; armed=false; },{passive:true});
+  sc.addEventListener("touchmove",e=>{ if(y0==null) return; const dy=e.touches[0].clientY-y0; if(dy<=0||sc.scrollTop>0){ if(d){ d=0; show(0); } return; }
+    e.preventDefault(); d=dy*.55; show(d); if(!armed&&d>=GO){ armed=true; if(window.OursHaptic) OursHaptic(); } else if(armed&&d<GO) armed=false; },{passive:false});
+  sc.addEventListener("touchend",async()=>{ if(y0==null) return; y0=null;
+    if(!armed){ reset(); return; } armed=false; busy=true; ptr.classList.add("spin"); sc.style.transition=ptr.style.transition="transform .25s"; show(GO);
+    try{ await syncAll(true); }catch(e){} busy=false; ptr.classList.remove("spin"); reset(); });
+})();
 
 /* ---------- Mitteilungen ---------- */
 Auth.pageSettings.push(
@@ -2267,6 +2293,7 @@ document.addEventListener("click",e=>{
   if(!t.closest("#fabMenu,#fab")&&$("#fab").getAttribute("aria-expanded")==="true") setFab(false);
   const f=t.closest("[data-fab]"); if(f){ setFab(false); const k=f.dataset.fab; if(k==="bank") return bankSheet(); if(k==="manualacc") return manualAccSheet(); }
   const ac=t.closest("[data-acc]"); if(ac) return accSheet(ac.dataset.acc);
+  const gp=t.closest("[data-grp]"); if(gp){ const g=gp.dataset.grp; collapsed[g]=!collapsed[g]; try{ localStorage.setItem("budget.collapsed",JSON.stringify(collapsed)); }catch(e){} if(window.OursHaptic) OursHaptic(); return render(); }
   const rn=t.closest("[data-renew]"); if(rn){ bankQ=rn.dataset.renew; return bankSheet(); }
   if(t.closest("#syncBtn")) return syncAll(true);
 });
