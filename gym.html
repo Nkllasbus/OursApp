@@ -819,6 +819,14 @@ body .modal.gd-on:not(.auth-screen){padding-top:max(120px,calc(env(safe-area-ins
 .wkd-acts{display:flex;gap:10px}.wkd-acts .btn{flex:1;padding:13px!important}
 .pb-ex li+li::before{left:14px!important}
 .wk-row[data-wkd]{cursor:pointer}
+.dy-page{animation:dyIn .28s cubic-bezier(.2,.9,.3,1)}
+body #dayModal{grid-template-columns:minmax(0,560px)!important}body #dayModal>#dayForm.sheet{width:100%!important;max-width:560px!important;min-height:min(78dvh,720px)}
+.dy-nav .dy-cancel{white-space:nowrap}
+@keyframes dyIn{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+.dy-opt2{justify-content:space-between;cursor:pointer;font-size:16px}.dy-opt2>span{color:var(--ink)!important;font-size:16px!important}
+.dy-card>.dy-opt2+.dy-opt2{border-top:.5px solid var(--sep,#d1d1d6)}
+.dy-ck{color:var(--tint);display:grid;width:18px;height:18px;font-style:normal}
+.dy-card>.dy-h+.dy-h,.dy-card>.dy-s+.dy-h,.dy-card>.dy-h+.dy-s{border-top:.5px solid var(--sep,#d1d1d6)}
 @keyframes mPeek{from{transform:translateX(-110%) rotate(-12deg)}to{transform:none}}
 .m-say{display:flex;align-items:flex-end;gap:10px}
 .m-bub{position:relative;margin:0 0 24px;background:var(--surface,#fff);border-radius:16px;padding:10px 13px;font-size:.92rem;line-height:1.35;box-shadow:0 2px 10px rgba(0,0,0,.08);max-width:220px}
@@ -1988,7 +1996,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-234021";
+  const APP_VERSION="2026-12-14-234557";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -4347,8 +4355,7 @@ function openWEdit(wid,onDi){
     al:(w&&Array.isArray(w.al)?w.al:[]).slice(0,2),ex:w&&w.tpl&&Array.isArray(w.ex)?w.ex.slice():null,place:w&&w.place||"",note:w&&w.note||"",open:wid?null:"tpl",sure:false,exq:""};
   renderDay(); $("#dayModal").hidden=false; $("#dayForm").scrollTop=0;
 }
-const repSum=r=>r.type==="once"?`Einmalig · ${niceD(r.date)}`:r.type==="every"?`Alle ${r.n} Tage ab ${niceD(r.start)}`:
-  (r.days.length?`${r.wn>1?`Alle ${r.wn} Wochen`:"Jede Woche"} · ${r.days.slice().sort().map(i=>DSHORT[i]).join(", ")}`:"Tage wählen")+(r.until?` · bis ${niceD(r.until)}`:"");
+const repSum=r=>r.type==="once"?"Nie":r.type==="every"?(r.n>1?`Alle ${r.n} Tage`:"Jeden Tag"):(r.wn>1?`Alle ${r.wn} Wochen`:"Jede Woche")+(r.days&&r.days.length>1?" · "+r.days.slice().sort().map(i=>DSHORT[i]).join(", "):"");
 /* ---------- Drehräder wie in iOS (öffnen sich in der Zeile) ----------
    wheel([col(id, items[[wert,text]], aktueller Wert)]) – beim Einrasten ruft whSet(id, wert) auf. */
 const WH_H=34, whItems={}, MON=["Jan.","Feb.","März","Apr.","Mai","Juni","Juli","Aug.","Sep.","Okt.","Nov.","Dez."];
@@ -4386,19 +4393,22 @@ function renderDay(){
   const timeBody=wheel([whCol("th",rng(0,23,p2),th),whCol("tm",rng(0,59,p2),tm)]);
   const durBody=wheel([whCol("dh",rng(0,10,i=>i+" Std."),Math.floor(d.dur/60)),whCol("dm",rng(0,59,i=>i+" min"),d.dur%60)]);
   const fmtD=v=>v?new Date(v+"T12:00").toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"short",year:"numeric"}):"Nie";
-  const sub=(k,lab,val,body,extra)=>`<button type="button" class="dy-row dy-sub${d.sub===k?" open":""}" data-dysub="${k}"><span>${lab}</span><b>${val}</b></button>${d.sub===k?`<div class="dy-subb">${body}${extra||""}</div>`:""}`;
-  const repBody=`<div class="seg rep-seg" role="group"><button type="button" data-rep="once" aria-pressed="${r.type==="once"}">Einmalig</button><button type="button" data-rep="weekly" aria-pressed="${r.type==="weekly"}">Wöchentlich</button><button type="button" data-rep="every" aria-pressed="${r.type==="every"}">Alle … Tage</button></div>
-    ${r.type==="weekly"?`<div class="chips wdays">${DSHORT.map((x,i)=>`<button type="button" class="chip" data-rd="${i}" aria-pressed="${r.days.includes(i)}">${x}</button>`).join("")}</div>
-      ${sub("wn","Rhythmus",r.wn>1?`alle ${r.wn} Wochen`:"jede Woche",wheel([whCol("wn",rng(1,8,i=>i>1?`alle ${i} Wochen`:"jede Woche"),r.wn||1)]))}
-      ${r.wn>1?sub("start","Ab",fmtD(r.start),dateWheel("start",r.start)):""}`:""}
-    ${r.type==="every"?sub("rn","Alle",r.n>1?`${r.n} Tage`:"jeden Tag",wheel([whCol("rn",rng(1,60,i=>i>1?`alle ${i} Tage`:"jeden Tag"),r.n||1)]))+sub("start","Ab",fmtD(r.start),dateWheel("start",r.start)):""}
-    ${r.type==="once"?sub("date","Am",fmtD(r.date),dateWheel("date",r.date)):""}
-    ${r.type!=="once"?sub("until","Endet",fmtD(r.until),dateWheel("until",r.until||iso(new Date(Date.now()+90*864e5))),r.until?`<button type="button" class="dy-link" data-dyuntil>Nie enden</button>`:""):""}`;
+  const ck=on=>`<i class="dy-ck">${on?'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>':""}</i>`;
+  const repKey=r.type==="once"?"once":r.type==="every"?(r.n>1?"custom":"d1"):"w"+(r.wn||1);
+  if(d.page){
+    const back=`<div class="dy-nav"><button type="button" class="dy-cancel" data-dyback>‹ Zurück</button><b>${d.page==="rep"?"Wiederholen":"Endet"}</b><span></span></div>`;
+    let pg="";
+    if(d.page==="rep") pg=`<div class="dy-card">${[["once","Nie"],["d1","Jeden Tag"],["w1","Jede Woche"],["w2","Alle 2 Wochen"],["w3","Alle 3 Wochen"],["w4","Alle 4 Wochen"]].map(([k,l])=>`<button type="button" class="dy-row dy-opt2" data-repk="${k}"><span>${l}</span>${ck(repKey===k)}</button>`).join("")}</div>
+      <div class="dy-card"><button type="button" class="dy-row dy-opt2" data-repk="custom"><span>Alle … Tage</span>${ck(repKey==="custom")}</button>${repKey==="custom"?wheel([whCol("rn",rng(2,60,i=>`alle ${i} Tage`),Math.max(2,r.n||2))]):""}</div>`;
+    else pg=`<div class="dy-card"><button type="button" class="dy-row dy-opt2" data-untilk="never"><span>Nie</span>${ck(!r.until)}</button><button type="button" class="dy-row dy-opt2" data-untilk="date"><span>An einem Datum</span>${ck(!!r.until)}</button>${r.until?dateWheel("until",r.until):""}</div>`;
+    $("#dayBody").innerHTML=`<div class="dy-page">${back}${pg}</div>`; initWheels($("#dayBody")); return;
+  }
+  const pageRow=(k,lab,val)=>`<button type="button" class="dy-h" data-dypage="${k}"><span>${lab}</span><b>${val}</b><i class="dy-chev"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i></button>`;
   const alTxt=alSum(d.al);
   const alBody=`<div class="wh-lbl"><span>1. Hinweis</span><span>2. Hinweis</span></div>`+wheel([whCol("al0",AL_OPTS,d.al[0]??null),whCol("al1",AL_OPTS.map(x=>x[0]==null?[null,"Keiner"]:x),d.al[1]??null)]);
   $("#dayBody").innerHTML=`<div class="dy-nav"><button type="button" class="dy-cancel" id="dayCancel">Abbrechen</button><b>${d.wid?"Plan ändern":"In den Plan"}</b><button class="dy-save" type="submit">${d.wid?"Sichern":"Hinzufügen"}</button></div>
     <div class="dy-card">${sec("tpl","Workout",t?esc(t.title):"wählen",tplBody)}${t?sec("ex","Übungen",d.ex?`${sel.length} ausgewählt`:`alle ${tex.length}`,exBody):""}</div>
-    <div class="dy-card">${sec("time","Uhrzeit",d.time?d.time+" Uhr":"–",timeBody)}${sec("dur","Dauer",DUR_TXT(d.dur),durBody)}${sec("rep","Wiederholen",esc(repSum(r)),repBody)}</div>
+    <div class="dy-card">${sec("time","Uhrzeit",d.time?d.time+" Uhr":"–",timeBody)}${sec("dur","Dauer",DUR_TXT(d.dur),durBody)}${pageRow("rep","Wiederholen",esc(repSum(r)))}${r.type!=="once"?pageRow("until","Endet",fmtD(r.until)):""}</div>
     <div class="dy-card">${sec("al","Hinweis",esc(alTxt),alBody)}
       <label class="dy-row dy-top"><span>Ort</span><input type="text" id="dayPlace" maxlength="40" placeholder="z. B. FitX Innenstadt" value="${esc(d.place)}"></label>
       <label class="dy-row dy-top"><span>Notiz</span><input type="text" id="dayNote" maxlength="80" placeholder="z. B. Beine schwer" value="${esc(d.note)}"></label></div>
@@ -4416,6 +4426,13 @@ $("#dayModal").addEventListener("click",e=>{
   if(T.closest("#dayCancel")) return closeDay();
   const wc=T.closest("[data-wcol-t]"); if(wc){ setTplCol(wc.dataset.wcolT,wc.dataset.wcol); renderDay(); return; }
   const o=T.closest("[data-dyo]"); if(o){ d.open=d.open===o.dataset.dyo?null:o.dataset.dyo; renderDay(); return; }
+  const pg=T.closest("[data-dypage]"); if(pg){ d.page=pg.dataset.dypage; renderDay(); $("#dayForm").scrollTop=0; return; }
+  if(T.closest("[data-dyback]")){ d.page=null; renderDay(); return; }
+  const rk=T.closest("[data-repk]"); if(rk){ const k=rk.dataset.repk, r=d.rep, dow=dowOf(d.onDi);
+    if(k==="once"){ r.type="once"; r.date=d.onDi; } else if(k==="d1"){ r.type="every"; r.n=1; r.start=d.onDi; } else if(k==="custom"){ r.type="every"; r.n=Math.max(2,r.n||2); r.start=d.onDi; }
+    else { r.type="weekly"; r.wn=+k.slice(1); r.days=r.days&&r.days.length?r.days:[dow]; r.start=r.start||d.onDi; }
+    if(window.OursHaptic) OursHaptic(); if(k!=="custom") d.page=null; renderDay(); return; }
+  const uk=T.closest("[data-untilk]"); if(uk){ d.rep.until=uk.dataset.untilk==="never"?null:(d.rep.until||iso(new Date(Date.now()+90*864e5))); if(uk.dataset.untilk==="never") d.page=null; renderDay(); return; }
   const sb=T.closest("[data-dysub]"); if(sb){ d.sub=d.sub===sb.dataset.dysub?null:sb.dataset.dysub; renderDay(); return; }
   const pt=T.closest("[data-pt]"); if(pt){ if(d.tpl!==pt.dataset.pt) d.ex=null; d.tpl=pt.dataset.pt; d.open=null; if(window.OursHaptic) OursHaptic(); renderDay(); return; }
   const xe=T.closest("[data-dyex]"); if(xe){ const t=templates[d.tpl], all=tEx(t).map(x=>x.id); d.ex=d.ex||all.slice(); const id=xe.dataset.dyex; d.ex=d.ex.includes(id)?d.ex.filter(x=>x!==id):[...d.ex,id];
