@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 STUB = (ROOT / "entwicklung/test/firebase-attrappe.js").read_text(encoding="utf-8")
 T = ["dates", "recipes", "chores", "budget", "gym", "calendar", "trips"]
-SEED = {".info": {"connected": True}, "users": {"u1": {"profile": {"name": "Niklas"}, "spaces": {t: "s-" + t for t in T}, "friendCode": "ABC123"}},
+SEED = {".info": {"connected": True}, "users": {"u1": {"profile": {"name": "Niklas"}, "body": {"onb": True}, "spaces": {t: "s-" + t for t in T}, "friendCode": "ABC123"}},
         "pub": {"u1": {"name": "Niklas"}}, "chatIndex": {"u1": {"c1": {"unread": 3}}},
         "spaces": {"s-" + t: {"meta": {"type": t, "by": "u1"}, "access": {"u1": True}} for t in T}}
 PORT = 8773
