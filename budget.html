@@ -2269,14 +2269,17 @@ const BANK_DOMAINS=[
   [/tomorrow/i,"tomorrow.one"],[/scalable/i,"scalable.capital"],[/openbank/i,"openbank.de"],[/klarna/i,"klarna.com"],[/amazon/i,"amazon.de"],
   [/hanseatic/i,"hanseaticbank.de"],[/1822/i,"1822direkt.de"],[/advanzia|gebührenfrei/i,"gebuhrenfrei.com"],[/wüstenrot|wuestenrot/i,"wuestenrot.de"],
   [/\bgls\b/i,"gls.de"],[/\bvivid\b/i,"vivid.money"],[/wise\b|transferwise/i,"wise.com"],[/apobank|apotheker/i,"apobank.de"],[/\bbbbank\b/i,"bbbank.de"],
+  [/\bdeka\b|dekabank/i,"deka.de"],[/union investment/i,"union-investment.de"],[/\bdws\b/i,"dws.de"],[/flatex/i,"flatex.de"],[/onvista/i,"onvista-bank.de"],
+  [/smartbroker/i,"smartbroker.de"],[/justtrade/i,"justtrade.com"],[/finanzen\.net|finanzen net/i,"finanzen.net"],[/bitpanda/i,"bitpanda.com"],[/coinbase/i,"coinbase.com"],
+  [/fondsdepot bank/i,"fondsdepotbank.de"],[/\bebase\b/i,"ebase.com"],[/quirion/i,"quirion.de"],[/whitebox/i,"whitebox.eu"],[/growney/i,"growney.de"],
   [/landesbank berlin|\blbb\b/i,"lbb.de"],[/\bpsd\b/i,"psd-bank.de"],[/ebay/i,"ebay.de"],[/visa/i,"visa.de"],[/mastercard/i,"mastercard.de"],
 ];
 const bankDomain=a=>{ const n=`${a.bank||""} ${a.name||""}`, h=BANK_DOMAINS.find(([rx])=>rx.test(n)); return h?h[1]:null; };
 // Bild lädt nicht → nächste Quelle, zuletzt bleibt der Buchstabe darunter sichtbar
 window.logoErr=img=>{ const n=img.dataset.next; if(n){ img.dataset.next=""; img.classList.add("fav"); img.src=n; } else img.remove(); };
 function bankLogo(a){
-  if(!a.bank&&a.kind==="depot") return `<i class="blogo" style="background:#7c3aed">📈</i>`;
-  if(!a.bank&&a.kind==="cash") return `<i class="blogo" style="background:#16a34a">💶</i>`;
+  if(!a.bank&&a.kind==="depot"&&!bankDomain(a)) return `<i class="blogo" style="background:#7c3aed">📈</i>`;
+  if(!a.bank&&a.kind==="cash"&&!bankDomain(a)) return `<i class="blogo" style="background:#16a34a">💶</i>`;
   const name=(a.bank||a.name||"?").trim(); let h=0; for(const c of name) h=(h*31+c.charCodeAt(0))|0;
   const d=bankDomain(a), letter=`<b>${esc(name.charAt(0).toUpperCase())}</b>`;
   if(!d) return `<i class="blogo" style="background:${PALETTE[Math.abs(h)%PALETTE.length]}">${letter}</i>`;
@@ -2943,7 +2946,7 @@ function accSheet(id){
   openSheet(`<h3 class="acc-h">${bankLogo(a)}${esc(a.name)}</h3><span class="big-amt">${a.balance!=null?money(a.balance):"–"}</span>
     <div class="kv"><span>Herkunft</span><b>${a.src==="eb"?`Bank verbunden (${esc(a.bank||"")})`:a.src==="csv"?"CSV-Import":"Manuell"}</b>${a.iban?`<span>IBAN</span><b>${esc(maskIban(a.iban))}</b>`:""}<span>Umsätze</span><b>${n}</b>${a.syncAt?`<span>Aktualisiert</span><b>${ago(a.syncAt)}</b>`:""}${s&&s.validUntil?`<span>Freigabe bis</span><b>${new Date(s.validUntil).toLocaleDateString("de-DE")}</b>`:""}</div>
     <div class="field"><span class="flabel">Name</span><input type="text" id="accName" maxlength="40" value="${esc(a.name)}"></div>
-    ${a.src!=="eb"?`<div class="field"><span class="flabel">Kontostand</span><label class="amount"><input id="accBal" inputmode="decimal" value="${a.balance!=null?(a.balance/100).toFixed(2).replace(".",","):""}" placeholder="0,00"><span>€</span></label></div>
+    ${a.src!=="eb"?`<div class="field"><span class="flabel">Bank</span><input type="text" id="accBank" maxlength="40" value="${esc(a.bank||"")}" placeholder="z.B. Sparkasse, Deka, Trade Republic" list="bankNames"><datalist id="bankNames">${[...new Set(Object.values(fin.accounts||{}).map(x=>x&&x.bank).filter(Boolean))].map(b=>`<option value="${esc(b)}">`).join("")}</datalist><p class="note">Für das richtige Logo.</p></div><div class="field"><span class="flabel">Kontostand</span><label class="amount"><input id="accBal" inputmode="decimal" value="${a.balance!=null?(a.balance/100).toFixed(2).replace(".",","):""}" placeholder="0,00"><span>€</span></label></div>
 `:""}
     <div class="field"><span class="flabel">Kontoart</span><div class="chips">${Object.entries(ATYPES).map(([k,[l]])=>`<button type="button" class="chip" data-atype="${k}" aria-pressed="${atypeOf(a)===k}">${l}</button>`).join("")}</div><p class="note">Tägliche Konten: Girokonto, Wallet, Kreditkarte, Bargeld. Sparkonten: Tagesgeld, Sparkonto, Depot.</p></div>
     <div class="sheet-actions"><button class="del" type="button" id="accDel">${a.src==="eb"?"Verbindung trennen":"Konto löschen"}</button><div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="accSave">Speichern</button></div></div>`);
@@ -2952,6 +2955,7 @@ function manualAccSheet(){
   sheetCtx={type:"newacc",kind:"depot"};
   openSheet(`<h3>Konto manuell anlegen</h3><p class="note">Für alles, was sich nicht verbinden lässt – zum Beispiel dein Trade-Republic-Depot oder Bargeld. Den Stand passt du ab und zu selbst an.</p>
     <div class="field"><span class="flabel">Name</span><input type="text" id="naName" maxlength="40" placeholder="z.B. Trade Republic Depot"></div>
+    <div class="field"><span class="flabel">Bank <small>(für das Logo)</small></span><input type="text" id="naBank" maxlength="40" placeholder="z.B. Sparkasse, Deka, Trade Republic"></div>
     <div class="field"><span class="flabel">Art</span><div class="chips" id="naKinds">${[["depot","Depot"],["bank","Konto"],["cash","Bargeld"]].map(([k,l])=>`<button type="button" class="chip" data-nakind="${k}" aria-pressed="${k==="depot"}">${l}</button>`).join("")}</div></div>
     <div class="field"><span class="flabel">Aktueller Stand</span><label class="amount"><input id="naBal" inputmode="decimal" placeholder="0,00"><span>€</span></label></div>
     <div class="sheet-actions"><span></span><div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="naSave">Anlegen</button></div></div>`);
@@ -3078,7 +3082,7 @@ $("#sheetModal").addEventListener("click",e=>{
   const b=t.closest("[data-bank]"); if(b) return startBank(b.dataset.bank);
   const f=t.closest("[data-fab]"); if(f&&f.dataset.fab==="manualacc") return manualAccSheet();
   if(t.closest("#pickSave")) return savePicked();
-  if(t.closest("#accSave")){ const id=sheetCtx.id, a=fin.accounts[id], upd={name:($("#accName").value||"").trim()||a.name}; const bi=$("#accBal"); if(bi&&bi.value.trim()){ const b=parseSigned(bi.value); if(b!=null){ upd.balance=b; upd.syncAt=Date.now(); } } if(sheetCtx.atype){ upd.atype=sheetCtx.atype; if(a.src!=="eb") upd.kind=sheetCtx.atype==="depot"?"depot":sheetCtx.atype==="cash"?"cash":"bank"; }
+  if(t.closest("#accSave")){ const id=sheetCtx.id, a=fin.accounts[id], upd={name:($("#accName").value||"").trim()||a.name}; const bk=$("#accBank"); if(bk) upd.bank=(bk.value||"").trim()||null; const bi=$("#accBal"); if(bi&&bi.value.trim()){ const b=parseSigned(bi.value); if(b!=null){ upd.balance=b; upd.syncAt=Date.now(); } } if(sheetCtx.atype){ upd.atype=sheetCtx.atype; if(a.src!=="eb") upd.kind=sheetCtx.atype==="depot"?"depot":sheetCtx.atype==="cash"?"cash":"bank"; }
     Object.assign(a,upd); finRef("accounts/"+id).update(upd).catch(showErr);
     closeSheet(); render(); return; }
   const del=t.closest("#accDel"); if(del){ if(del.dataset.sure!=="1"){ del.dataset.sure="1"; del.textContent=fin.accounts[sheetCtx.id].src==="eb"?"Wirklich trennen? Umsätze bleiben gespeichert.":"Wirklich löschen? Auch die Umsätze."; del.classList.add("sure"); return; }
@@ -3089,7 +3093,7 @@ $("#sheetModal").addEventListener("click",e=>{
     closeSheet(); render(); return; }
   const at=t.closest("[data-atype]"); if(at){ sheetCtx.atype=at.dataset.atype; document.querySelectorAll("[data-atype]").forEach(x=>x.setAttribute("aria-pressed",x===at)); return; }
   const nk=t.closest("[data-nakind]"); if(nk){ sheetCtx.kind=nk.dataset.nakind; document.querySelectorAll("[data-nakind]").forEach(x=>x.setAttribute("aria-pressed",x===nk)); return; }
-  if(t.closest("#naSave")){ const n=($("#naName").value||"").trim(); if(!n){ say("Gib dem Konto einen Namen."); return; } const id=("man_"+Date.now().toString(36)); const a={name:n,src:"manual",kind:sheetCtx.kind,balance:parseSigned($("#naBal").value)||0,syncAt:Date.now()};
+  if(t.closest("#naSave")){ const n=($("#naName").value||"").trim(); if(!n){ say("Gib dem Konto einen Namen."); return; } const id=("man_"+Date.now().toString(36)); const a={name:n,bank:($("#naBank").value||"").trim()||null,src:"manual",kind:sheetCtx.kind,balance:parseSigned($("#naBal").value)||0,syncAt:Date.now()};
     fin.accounts[id]=a; finRef("accounts/"+id).set(a).catch(showErr); closeSheet(); render(); return; }
 });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!$("#sheetModal").hidden) closeSheet(); });
