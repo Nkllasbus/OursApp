@@ -32,7 +32,7 @@ try:
             pg.goto(f"http://localhost:{PORT}/{name}.html"); pg.wait_for_timeout(1500)
             sfx = "-dark" if DARK else ""
             pg.screenshot(path=str(OUT / f"{name}{sfx}.png"))
-            if name == "gym":   # Bögen der Leiste unten
+            if name == "home":   # Bögen der Leiste unten
                 pg.click("#pgBtn"); pg.wait_for_timeout(600); pg.screenshot(path=str(OUT / f"bogen-seiten{sfx}.png")); pg.click("#pgBtn")
                 pg.click("#tabMe"); pg.wait_for_timeout(600); pg.screenshot(path=str(OUT / f"bogen-du{sfx}.png")); pg.mouse.click(5, 300)
             if errs: errors[name] = errs[:3]
