@@ -1858,7 +1858,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-182735";
+  const APP_VERSION="2026-12-14-182913";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -2844,7 +2844,7 @@ function renderFood(){
   let html=`<div class="weeknav"><button class="arr" type="button" data-fd="-1" aria-label="Tag zurück">${PREV}</button>
       <span style="text-align:center"><b>${dLabel}</b><small>${new Date(di+"T12:00").toLocaleDateString("de-DE",{day:"numeric",month:"long"})}${foodOff?` · <button class="linkish" type="button" data-fd="0">heute</button>`:""}</small></span>
       <button class="arr" type="button" data-fd="1" aria-label="Tag vor">${NEXT}</button></div>`;
-  if(!tg) html+=`<div class="empty"><strong>Erst deine Angaben</strong><span>Trag unter <b>„Meine Angaben“</b> (runder Knopf unten rechts) Geschlecht, Geburtsjahr, Größe, Gewicht, Aktivität und Ziel ein. Dann rechnet der Essplan deinen Tagesbedarf aus.</span><button class="btn primary" type="button" data-view="me">Zu meinen Angaben</button></div>`;
+  if(!tg) html+=`<div class="empty"><strong>Erst deine Angaben</strong><button class="btn primary" type="button" data-view="me">Zu meinen Angaben</button></div>`;
   else {
     const pc=Math.min(100,tot.kcal/goal*100), R=46, C=2*Math.PI*R;
     html+=`<section class="kcal-card"><svg viewBox="0 0 110 110" class="ring" aria-hidden="true"><circle cx="55" cy="55" r="${R}" class="rbg"/><circle cx="55" cy="55" r="${R}" class="rfg${left<0?" over":""}" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pc/100)}"/></svg>
@@ -2871,7 +2871,7 @@ function dayReview(t,tg,goal){
   return `<section class="review"><b class="me-t">${done?"Deine Tagesbilanz":"Bis zum Ende des Tages"}</b>
     ${miss.length?`<p><b>Es fehlen noch:</b> ${miss.join(", ")}.</p><ul class="tips">${miss.map(m=>{ const l=m.split(" g ")[1]; return `<li>${l}: z.B. ${tips[l]}</li>`; }).join("")}</ul>`:`<p class="good">Alle wichtigen Nährstoffe sind gedeckt. 👍</p>`}
     ${over.length?`<p class="warn"><b>Etwas viel:</b> ${over.join(", ")}.</p>`:""}
-    <p class="card-note">${left>150?`Du hast noch ${Math.round(left)} kcal Platz.`:left<-150?`Du liegst ${Math.round(-left)} kcal über deinem Ziel.`:"Kalorien passen genau zu deinem Ziel."} Richtwerte, keine Ernährungsberatung.</p></section>`;
+    <p class="card-note">${left>150?`Du hast noch ${Math.round(left)} kcal Platz.`:left<-150?`Du liegst ${Math.round(-left)} kcal über deinem Ziel.`:"Kalorien passen genau zu deinem Ziel."}</p></section>`;
 }
 function openMealPick(sl){
   let tab="rec"; try{ tab=localStorage.getItem("gym.pickTab")==="food"?"food":"rec"; }catch(e){}
@@ -2891,8 +2891,8 @@ function renderPick(){
     ${!recLoaded?`<p class="card-note">Rezepte werden geladen …</p>`:all.length?`<div class="picks">
       ${top.length?`<p class="sec-l">Passt zu ${sl[1]==="Snacks"?"Snacks":sl[1]}</p>${top.map(row).join("")}`:""}
       ${rest.length?`<p class="sec-l">${top.length?"Weitere Rezepte":"Deine Rezepte"}</p>${rest.map(row).join("")}`:""}
-      ${!top.length&&mealPick.sl==="breakfast"?`<p class="card-note">Tipp: Gib deinen Frühstücksrezepten unter Rezepte die Kategorie „Frühstück“, dann stehen sie hier oben.</p>`:""}</div>`
-      :`<p class="card-note">${Object.keys(recipes).length?"Kein Rezept gefunden.":"Du hast noch keine Rezepte. Leg sie unter „Rezepte“ an, dann kannst du sie hier einplanen."}</p>`}
+      </div>`
+      :`<p class="card-note">${Object.keys(recipes).length?"Kein Rezept gefunden.":"Noch keine Rezepte."}</p>`}
     <div class="sheet-actions"><div class="right"><button class="ghost" type="button" id="mealClose">Schließen</button></div></div>`;
 }
 const pickTabs=()=>mealPick.edit?"":`<div class="seg pick-seg" role="group" aria-label="Art"><button type="button" data-ptab="rec" aria-pressed="${mealPick.tab==="rec"}">Rezept</button><button type="button" data-ptab="food" aria-pressed="${mealPick.tab==="food"}">Lebensmittel</button></div>`;
@@ -2929,8 +2929,7 @@ function renderFoodPick(){
   $("#mealBody").innerHTML=`<h3>${mealPick.edit?"Eintrag ändern":`${sl[2]} ${sl[1]}`}</h3>${pickTabs()}
     ${mealPick.edit?"":`<div class="field"><label class="flabel" for="fdQ">Was hast du gegessen?</label>
       <div class="fd-row"><input type="text" id="fdQ" maxlength="80" placeholder="z.B. 1 Eis, 100 g Gummibärchen" value="${esc(mealPick.fq)}" autocomplete="off" enterkeyhint="done"><button class="btn primary" type="button" id="fdEst"${mealPick.busy?" disabled":""}>Eintragen</button></div>
-      ${f?"":`<div class="fd-sug" id="fdSug" aria-live="polite"></div>`}
-      <p class="fd-msg">Kalorien und Nährwerte werden geschätzt. Du kannst sie danach antippen und anpassen.</p></div>
+      ${f?"":`<div class="fd-sug" id="fdSug" aria-live="polite"></div>`}</div>
       <div class="fd-acts"><button class="btn" type="button" id="fdPhoto"${mealPick.busy?" disabled":""}>${CAM} Nährwerte fotografieren</button><button class="btn" type="button" id="fdManual">${PEN} Selbst eintragen</button></div>
       <input type="file" id="fdFile" accept="image/*" hidden>`}
     ${mealPick.msg?`<p class="fd-msg${mealPick.err?" err":""}" role="status">${esc(mealPick.msg)}</p>`:""}
@@ -2951,7 +2950,7 @@ function readFoodForm(){
 }
 function updFoodSum(){
   const el=$("#fdSum"); if(!el) return; const {g,per}=readFoodForm();
-  if(!g){ el.innerHTML=`<small>Trag ein, wie viel du gegessen hast.</small>`; return; }
+  if(!g){ el.innerHTML=""; return; }
   const t=foodTot(per,g); el.innerHTML=`= ${t.kcal.toLocaleString("de-DE")} kcal<small>${fmtKg(Math.round(t.p))} g Eiweiß · ${fmtKg(Math.round(t.c))} g Kohlenhydrate · ${fmtKg(Math.round(t.f))} g Fett</small>`;
 }
 function saveFood(x,src,closeAfter=true){
@@ -3121,7 +3120,7 @@ function renderProg(){
         <button class="btn" type="button" id="monShare">Rückblick teilen</button>`:`<p class="card-note">In diesem Monat noch kein Training.</p>`}</section>
     <section class="pg-card"><h4>🏆 Persönliche Rekorde <small>${rec.length||""}</small></h4>
       ${rec.length?`<ul class="pr-list">${rec.slice(0,12).map(r=>`<li><button type="button" class="th-btn" data-info="${esc(r.id)}">${thumb(r.img)}</button><span class="exn"><b>${esc(r.name)}</b><small>${new Date(r.at).toLocaleDateString("de-DE",{day:"numeric",month:"short",year:"2-digit"})}</small></span>
-        <span class="pr-kg">${r.reps} × ${fmtKg(r.kg)} kg<small>Max. ca. ${fmtKg(r.e1)} kg</small></span></li>`).join("")}</ul>`:`<p class="card-note">Sobald du Trainings mit Gewicht einträgst, erscheinen hier deine Bestwerte.</p>`}</section>
+        <span class="pr-kg">${r.reps} × ${fmtKg(r.kg)} kg<small>Max. ca. ${fmtKg(r.e1)} kg</small></span></li>`).join("")}</ul>`:`<p class="card-note">Noch keine Rekorde.</p>`}</section>
     <section class="pg-card"><h4>⚖️ Körper <small>${lastW?`${fmtKg(lastW)} kg`:""}</small></h4>
       ${wts.length>1?lineChart(wts.slice(-30).map(w=>w[1]),{target:tg||null}):""}
       ${tg&&lastW?`<p class="card-note">${Math.abs(lastW-tg)<0.3?"Du hast dein Zielgewicht erreicht! 🎉":`Noch ${fmtKg(Math.round(Math.abs(lastW-tg)*10)/10)} kg bis zu deinem Ziel von ${fmtKg(tg)} kg.`}</p>`:""}
@@ -3175,7 +3174,7 @@ const withNames=(w,di)=>Object.entries((w&&w.inv)||{}).filter(([,d])=>d===di).ma
 function openInvite(wid,di){
   const w=workouts[wid]; if(!w) return; const fl=Object.entries(friendsIdx);
   $("#invBody").innerHTML=`<h3>Zusammen trainieren</h3><p class="card-note">${esc(wTitle(w))} am ${new Date(di+"T12:00").toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"})}${w.time?` um ${w.time} Uhr`:""}. Dein Freund bekommt eine Nachricht und kann das Workout in seinen Plan übernehmen.</p>
-    ${!shareOn?`<p class="err">Damit Freunde die Einladung sehen, muss „Freunde dürfen meinen Gymplan sehen“ in den Einstellungen an sein.</p>`:""}
+    ${!shareOn?`<p class="err">Erst in den Einstellungen „Plan für Freunde sichtbar“ einschalten.</p>`:""}
     ${fl.length?`<div class="tpls">${fl.map(([fid,fv])=>{ const on=w.inv&&w.inv[fid]===di; return `<button type="button" class="fr-row-g" data-invto="${esc(fid)}" data-w="${esc(wid)}|${di}"${on?" disabled":""}>${Auth.avatar?Auth.avatar(fid,fv.name,40):""}<span class="pb-txt"><b>${esc(fv.name||"Freund")}</b><small>${on?"schon eingeladen":"einladen"}</small></span></button>`; }).join("")}</div>`:`<p class="card-note">Du hast noch keine Freunde. Füg sie über den Profil-Knopf hinzu.</p>`}
     <div class="sheet-actions"><div class="right"><button class="ghost" type="button" id="invClose">Schließen</button></div></div>`;
   $("#invModal").hidden=false;
@@ -3225,7 +3224,7 @@ function challengeHtml(){
   if(!frList||!frList.some(f=>f.sid)) return ""; const m0=new Date(); m0.setDate(1); m0.setHours(0,0,0,0); const t0=m0.getTime();
   const sc=(ses,by)=>{ const l=Object.values(ses||{}).filter(x=>x&&x.end&&x.by===by&&x.start>=t0); return {n:l.length,vol:l.reduce((a,x)=>a+(x.vol||0),0)}; };
   const rows=[{fid:myUid,name:"Du",...sc(sessions,myUid),me:true},...frList.filter(f=>f.sid).map(f=>({fid:f.fid,name:f.name,...sc(f.sessions,f.fid)}))].sort((a,b)=>b.n-a.n||b.vol-a.vol);
-  return `<section class="chal"><h4>🏁 Monats-Challenge ${m0.toLocaleDateString("de-DE",{month:"long"})}</h4><span class="card-note">Wer schafft diesen Monat die meisten Trainings?</span>
+  return `<section class="chal"><h4>🏁 Monats-Challenge ${m0.toLocaleDateString("de-DE",{month:"long"})}</h4>
     <ol>${rows.map((r,i)=>`<li class="${r.me?"me":""}"><span class="pl">${["🥇","🥈","🥉"][i]||i+1}</span><span class="nm">${esc(r.name)}</span><span class="sc">${r.n}× <small>${fmtKg(Math.round(r.vol/100)/10)} t</small></span></li>`).join("")}</ol></section>`;
 }
 async function toggleReact(fid,sesId,e){
@@ -3284,7 +3283,7 @@ const fTpls=f=>Object.entries(f.templates||{}).map(([id,t])=>({id,...t})).filter
 const fPlan=f=>Object.entries(f.workouts||{}).map(([id,w])=>({id,...w})).filter(w=>w&&w.tpl&&f.templates&&f.templates[w.tpl]);
 function renderFriends(){
   const av=(id,n,z)=>window.Auth&&Auth.avatar?Auth.avatar(id,n,z):"";
-  const share=shareOn?"":`<p class="card-note">Deine Freunde sehen deinen Plan gerade nicht. Das stellst du unter Profil → Einstellungen ein.</p>`;
+  const share=shareOn?"":`<p class="card-note">Dein Plan ist für Freunde verborgen.</p>`;
   if(frOpen){
     const f=(frList||[]).find(x=>x.fid===frOpen); if(!f){ frOpen=null; return renderFriends(); }
     const ts=fTpls(f), plan=fPlan(f), stt=tierOf(f.streak||0);
@@ -3321,7 +3320,7 @@ function renderFriends(){
   }
   let body;
   if(frLoading&&!frList) body=`<p class="card-note">Deine Freunde werden geladen …</p>`;
-  else if(!frList||!frList.length) body=`<div class="empty"><strong>Noch keine Freunde</strong><span>Füg über den Profil-Knopf oben rechts unter „Freunde“ jemanden hinzu. Dann siehst du hier die Gympläne deiner Freunde.</span></div>`;
+  else if(!frList||!frList.length) body=`<div class="empty"><strong>Noch keine Freunde</strong></div>`;
   else body=`<div class="tpls">${frList.map(f=>{ const ts=f.sid?fTpls(f):[], pl=f.sid?fPlan(f):[];
       return `<button type="button" class="fr-row-g" data-fr="${esc(f.fid)}"${f.sid?"":" disabled"}>${av(f.fid,f.name,44)}<span class="pb-txt"><b>${esc(f.name)}</b><small>${f.sid?`${ts.length} ${ts.length===1?"Workout":"Workouts"} · ${pl.length} im Plan`:"teilt keinen Gymplan"}</small></span>${f.sid&&f.streak>=3?`<span class="fr-streak">🔥 ${f.streak}</span>`:""}${f.sid?NEXT:""}</button>`; }).join("")}</div>`;
   $("#list").innerHTML=share+challengeHtml()+body;
@@ -3390,12 +3389,11 @@ function renderWeek(){
   let html=`<div class="weeknav"><button class="arr" type="button" data-wk="-1" aria-label="Woche zurück">${PREV}</button>
       <span style="text-align:center"><b>${label}</b><small>${dates[0].toLocaleDateString("de-DE",{day:"numeric",month:"short"})} – ${sun.toLocaleDateString("de-DE",{day:"numeric",month:"short"})}${weekOff?` · <button class="linkish" type="button" data-wk="0">heute</button>`:""}</small></span>
       <button class="arr" type="button" data-wk="1" aria-label="Woche vor">${NEXT}</button></div>`;
-  html+=`<div class="wsum"><span>${count?`<b>${count}</b> ${count===1?"Training":"Trainings"} · <b>${(mins/60).toLocaleString("de-DE",{maximumFractionDigits:1})}</b> Std.`:"Noch nichts geplant"}</span>
+  html+=`<div class="wsum"><span>${count?`<b>${count}</b> ${count===1?"Training":"Trainings"} · <b>${(mins/60).toLocaleString("de-DE",{maximumFractionDigits:1})}</b> Std.`:""}</span>
       <span class="wsum-btns">${Object.keys(workouts).length?`<button class="btn cal-btn" type="button" id="calExport"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>In Kalender</button>`:""}
       <button class="btn primary cal-btn" type="button" data-new-on="${iso(weekOff===0?new Date():dates[0])}">+ In den Plan</button></span></div>`;
   if(weekOff===0){ const cl=costLine(monthStats(0).list.length,true); if(cl) html+=`<p class="cost-line">${cl}</p>`; }
-  if(!count && !tplList().length) html+=`<div class="empty"><strong>So geht's</strong><span>1. Unter <b>„Übungen“</b> ein Workout erstellen, z.B. „Push“ mit deinen Übungen.</span><span>2. Hier auf einen Tag tippen und das Workout mit Uhrzeit und Wiederholung in den Plan legen.</span><span>3. Am Trainingstag unten auf <b>„Training starten“</b>: Timer läuft, du trägst Wiederholungen und Gewicht ein und siehst, was du letztes Mal geschafft hast.</span></div>`;
-  const sn=streakOf(workouts,sessions,myUid), st=tierOf(sn);
+    const sn=streakOf(workouts,sessions,myUid), st=tierOf(sn);
   if(sn>0) html=`<div class="streak-card${st?" "+st.cls:""}"><span class="sc-emo">${st?"🔥".repeat(Math.min(3,st.flames)):"💪"}</span><span class="pb-txt"><b>${sn} ${sn===1?"Workout":"Workouts"} in Folge</b><small>${st?st.txt:`Noch ${3-sn} bis zur Streak. Schaff deine geplanten Workouts!`}</small></span></div>`+html;
   html=invitesHtml()+html;
   html+=weekGrid(dates,todayIso,occ);
@@ -3469,7 +3467,6 @@ function trainingHtml(todayIso){
     return `<section class="train" id="train"><div class="train-head"><div><small>Training läuft</small><b>${esc(t.title)}</b></div><span class="timer" id="tTimer">${fmtDur((Date.now()-a.start)/1000)}</span></div>
       ${ex.map(x=>exSetsHtml(a,x)).join("")||`<p class="card-note">Dieses Workout hat keine Übungen.</p>`}
       <div class="rest-set">Pause nach jedem Satz: ${[[60,"1:00"],[90,"1:30"],[120,"2:00"],[180,"3:00"],[0,"aus"]].map(([v,l])=>`<button type="button" data-restsec="${v}" aria-pressed="${restSec===v}">${l}</button>`).join("")}</div>
-      <p class="card-note">📱 Der Bildschirm bleibt an, solange das Training läuft.</p>
       <button class="btn primary big" type="button" id="endTrain">Training beenden</button>
       <button class="linkish" type="button" id="cancelTrain">Training abbrechen (nicht speichern)</button></section>`;
   }
@@ -3479,7 +3476,7 @@ function trainingHtml(todayIso){
   if(today.length) h+=today.map(([wid,w])=>{ const tid=w.tpl; return `<button class="btn primary big" type="button" data-start="${esc(tid||"")}" data-plan="${esc(wid)}">${doneToday.some(x=>x.plan===wid)?"Nochmal":"▶"} ${esc(wTitle(w))} starten</button>`; }).join("");
   const others=tplList().filter(t=>!today.some(([,w])=>w.tpl===t.id));
   if(others.length) h+=`<p class="card-note">${today.length?"Oder ein anderes Workout:":"Freies Training starten:"}</p><div class="chips">${others.map(t=>`<button type="button" class="chip" data-start="${esc(t.id)}">▶ ${esc(t.title)}</button>`).join("")}</div>`;
-  if(!tplList().length) h+=`<p class="card-note">Erstell zuerst unter „Übungen“ ein Workout.</p>`;
+  if(!tplList().length) h+=`<p class="card-note">Noch kein Workout.</p>`;
   return h+`</section>`;
 }
 // Vorschlag für heute (progressive Überlastung): alle Sätze geschafft → etwas mehr Gewicht, sonst gleiches Gewicht und 1 Wdh. mehr
@@ -3510,14 +3507,14 @@ function exSetsHtml(a,x){
       <input id="si-${esc(x.id)}-${k}-${f}" data-set="${esc(x.id)}|${k}|${f}" inputmode="${f==="r"?"numeric":"decimal"}" value="${f==="kg"?fmtKg(v):v}" aria-label="Satz ${k+1} ${f==="r"?(cardio?"Minuten":"Wiederholungen"):"Gewicht"}"${up?' class="up-in"':""}>
       <button type="button" class="sb" data-step="${esc(x.id)}|${k}|${f}|1" aria-label="mehr">+</button></div>`; };
   return `<div class="exset${doneN>=n?" all":""}"><div class="exset-h"><button type="button" class="th-btn" data-info="${esc(x.id)}">${thumb(imgOf(x))}</button>
-      <span class="exn"><b>${esc(x.name)}</b><small>${last?`Letztes Mal: ${ls.map(z=>cardio?`${z.r} min`:`${z.r}×${fmtKg(num(z.kg)||0)} kg`).join(", ")}`:"Zum ersten Mal – pass die Werte an und hak jeden Satz ab."}</small></span>
+      <span class="exn"><b>${esc(x.name)}</b><small>${last?`Letztes Mal: ${ls.map(z=>cardio?`${z.r} min`:`${z.r}×${fmtKg(num(z.kg)||0)} kg`).join(", ")}`:"Zum ersten Mal"}</small></span>
       <span class="sdone">${doneN}/${n}</span>${editId?"":`<button type="button" class="swap-btn" data-swap="${esc(x.id)}" aria-label="${esc(x.name)} tauschen">⇄ Tauschen</button>`}</div>
     ${(()=>{ const sg=suggestFor(a,x); return sg&&!doneN?`<div class="sug-set">💡 Heute: <b>${sg.txt}</b><small>${esc(sg.why)}</small><button type="button" data-sugapply="${esc(x.id)}" data-kg="${sg.kg}" data-r="${sg.r}">Übernehmen</button></div>`:""; })()}
     <div class="sets"><div class="set-h"><span>Satz</span><span>${cardio?"Minuten":"Wdh."}</span>${cardio?"":"<span>kg</span>"}</div>
       ${Array.from({length:n},(_,k)=>{ const c=cur[k]||{}, l=ls[k]||ls[ls.length-1];
         return `<div class="set${c.d?" on":""}${cardio?" cardio":""}"><button type="button" class="sn" data-done="${esc(x.id)}|${k}" aria-pressed="${!!c.d}" aria-label="Satz ${k+1} ${c.d?"nicht mehr erledigt":"erledigt"}">${c.d?CHECK:k+1}</button>
           ${field(k,"r",l?num(l.r):null)}${cardio?"":field(k,"kg",l?num(l.kg):null)}</div>`; }).join("")}
-      <div class="set-foot"><button type="button" class="add-set" data-addset="${esc(x.id)}" data-n="${n}">+ Satz</button><small>Tipp auf die Nummer, wenn der Satz geschafft ist.</small></div></div></div>`;
+      <div class="set-foot"><button type="button" class="add-set" data-addset="${esc(x.id)}" data-n="${n}">+ Satz</button></div></div></div>`;
 }
 let histN=8;
 /* ---------- Muskeln der Woche: Sätze pro Muskelgruppe aus den geplanten Workouts ---------- */
@@ -3585,20 +3582,19 @@ function muscleHtml(occ){
   const list=GROUPS.filter(g=>g.id!=="cardio").map(g=>`<span class="l${L(g.id)}" data-g="${g.id}" role="button" tabindex="0" style="cursor:pointer">${esc(g.name)} <b>${fmtKg(n[g.id]||0)}</b></span>`).join("");
   const sg=musSel&&grpOf(musSel), sc=musSel?CATALOG.filter(c=>c.g===musSel):[], lv=musSel?L(musSel):0;
   const pick=sg?`<div class="mus-pick"><p class="card-note"><b>${esc(sg.name)}</b>: ${fmtKg(n[musSel]||0)} Sätze diese Woche – ${lv===0?"gar nicht trainiert":lv===1?"eher wenig":lv===2?"gut so":"recht viel, achte auf Erholung"}.${lv<=1?" Passende Übungen:":""}</p>
-      ${lv<=1?`<div class="chips">${sc.slice(0,6).map(c=>`<button type="button" class="chip" data-catinfo="${esc(c.img)}">${esc(c.n)}</button>`).join("")}</div><p class="card-note">Antippen zum Ansehen und Hinzufügen, dann im Workout aufnehmen.</p>`:""}</div>`:"";
+      ${lv<=1?`<div class="chips">${sc.slice(0,6).map(c=>`<button type="button" class="chip" data-catinfo="${esc(c.img)}">${esc(c.n)}</button>`).join("")}</div>`:""}</div>`:"";
   const nTr=Object.keys(n).length;
   return `<button type="button" class="mus-h" id="musToggle" aria-expanded="${musOpen}" aria-controls="musCard"><b>Muskeln ${weekOff===0?"diese Woche":"in dieser Woche"}</b><small>${nTr?`${nTr} ${nTr===1?"Muskelgruppe":"Muskelgruppen"}`:"noch nichts geplant"}</small>${CHEV}</button>
     <section class="mus-card" id="musCard"${musOpen?"":" hidden"}>
       <div class="mus-figs"><figure>${front}<figcaption>Vorne</figcaption></figure><figure>${back}<figcaption>Hinten</figcaption></figure></div>
       <div class="mus-leg"><span><i style="background:rgba(214,69,65,.38)"></i>wenig (unter 10 Sätze)</span><span><i style="background:#d64541"></i>gut (10–20)</span><span><i style="background:#7a1212"></i>viel (über 20)</span></div>
-      ${any?`<div class="mus-list">${list}</div>`:`<p class="card-note">Sobald Workouts in dieser Woche geplant sind, siehst du hier, welche Muskeln du trainierst.</p>`}
+      ${any?`<div class="mus-list">${list}</div>`:`<p class="card-note">Noch nichts geplant.</p>`}
       ${pick}
-      <p class="card-note">Sätze pro Woche aus deinem Plan. Grundübungen zählen für Hilfsmuskeln halb (z.B. Bankdrücken für Trizeps). Tipp auf einen Muskel für Details.</p>
     </section>`;
 }
 function historyHtml(){
   const list=mySessions().filter(x=>x.end).sort((a,b)=>b.start-a.start);
-  if(!list.length) return `<section class="hist-sec"><div class="sec-h"><b>Historie</b></div><p class="card-note">Hier erscheinen deine Trainings, sobald du eins beendet hast.</p></section>`;
+  if(!list.length) return `<section class="hist-sec"><div class="sec-h"><b>Historie</b></div><p class="card-note">Noch keine Trainings.</p></section>`;
   const week=list.filter(x=>Date.now()-x.start<7*864e5), mins=week.reduce((a,x)=>a+(x.dur||0),0)/60, kc=week.reduce((a,x)=>a+kcalOf(x),0);
   return `<section class="hist-sec"><div class="sec-h"><b>Historie</b><span class="card-note">letzte 7 Tage: ${week.length}× · ${Math.round(mins)} min · ${kc} kcal</span></div>
     <ul class="hlist">${list.slice(0,histN).map(x=>{ const t=tplFor(x), ups=sessEx(x).filter(e=>{ const b=best(setsOf(x,e.id)), l=lastFor(e.id,x.start), lb=l?best(setsOf(l,e.id)):null; return b&&lb&&(b.kg>lb.kg||(b.kg===lb.kg&&b.reps>lb.reps)); }).length;
@@ -3657,10 +3653,10 @@ function openSwap(exId){
   const inSes=new Set(sessEx(a).map(e=>e.id)), own=exList().filter(e=>e.group===x.group&&!inSes.has(e.id));
   const ownImgs=new Set(exList().map(e=>e.img).filter(Boolean)), cat=CATALOG.filter(c=>c.g===x.group&&!ownImgs.has(c.img));
   const row=(attr,img,name,sub)=>`<button type="button" class="pickrow" ${attr}>${thumb(img)}<span class="exn"><b>${esc(name)}</b><small>${esc(sub)}</small></span><span class="plus">⇄</span></button>`;
-  $("#swapBody").innerHTML=`<h3>${esc(x.name)} tauschen</h3><p class="card-note">Gerät besetzt? Nimm eine andere Übung für ${esc(grpOf(x.group).name)}. Das gilt nur für dieses Training.</p>
+  $("#swapBody").innerHTML=`<h3>${esc(x.name)} tauschen</h3>
     <div class="swap-list">${own.length?`<p class="sec-l">Deine Übungen</p>${own.map(e=>row(`data-swapto="${esc(e.id)}"`,imgOf(e),e.name,fmtEx(e))).join("")}`:""}
       ${cat.length?`<p class="sec-l">Weitere Übungen</p>${cat.map(c=>row(`data-swapcat="${esc(c.img)}"`,c.img,c.n,c.s?`${c.s} × ${c.r}`:c.r)).join("")}`:""}
-      ${!own.length&&!cat.length?`<p class="card-note">Für diese Muskelgruppe gibt es keine andere Übung.</p>`:""}</div>
+      ${!own.length&&!cat.length?`<p class="card-note">Keine andere Übung.</p>`:""}</div>
     <div class="sheet-actions"><div class="right"><button class="ghost" type="button" id="swapClose">Abbrechen</button></div></div>`;
   $("#swapModal").hidden=false;
 }
@@ -3790,22 +3786,21 @@ function renderMe(){
   const chip=(k,v,l,sub)=>`<button type="button" class="chip${sub?" big":""}" data-md="${k}" data-val="${v}" aria-pressed="${String(d[k])===String(v)}">${l}${sub?`<small>${sub}</small>`:""}</button>`;
   const missing=[!d.sex&&"Geschlecht",!(+d.birth>1900)&&"Geburtsjahr",!num(d.height)&&"Größe",!num(d.weight)&&"Gewicht"].filter(Boolean);
   const changed=!sameBody();
-  $("#list").innerHTML=`<p class="card-note">Diese Angaben brauchen wir, um deinen Kalorienbedarf zu berechnen. Sie bleiben bei dir, Freunde sehen sie nicht.</p>
-    <section class="me-card"><b class="me-t">Körper</b>
+  $("#list").innerHTML=`    <section class="me-card"><b class="me-t">Körper</b>
       <div class="field"><span class="flabel">Geschlecht</span><div class="chips">${chip("sex","w","Weiblich")}${chip("sex","m","Männlich")}${chip("sex","d","Divers")}</div></div>
       <div class="me-grid">
         <label>Geburtsjahr<input data-mdin="birth" inputmode="numeric" maxlength="4" placeholder="z.B. 1998" value="${esc(d.birth||"")}"></label>
         <label>Größe (cm)<input data-mdin="height" inputmode="numeric" maxlength="3" placeholder="z.B. 178" value="${esc(d.height||"")}"></label>
         <label>Gewicht (kg)<input data-mdin="weight" inputmode="decimal" maxlength="5" placeholder="z.B. 75" value="${d.weight?fmtKg(num(d.weight)):""}"></label>
       </div>
-      <label class="opt-in">Körperfettanteil in % <small>optional, z.B. von einer Waage – macht die Berechnung genauer</small><input data-mdin="fat" inputmode="decimal" maxlength="4" placeholder="–" value="${d.fat?fmtKg(num(d.fat)):""}"></label>
+      <label class="opt-in">Körperfettanteil in % <small>optional</small><input data-mdin="fat" inputmode="decimal" maxlength="4" placeholder="–" value="${d.fat?fmtKg(num(d.fat)):""}"></label>
     </section>
-    <section class="me-card"><b class="me-t">Alltag <small>ohne Sport – dein Training rechnen wir extra dazu</small></b>
+    <section class="me-card"><b class="me-t">Alltag <small>ohne Sport</small></b>
       <div class="chips col">${Object.entries(ACT).map(([k,a])=>chip("act",k,a[1],a[2])).join("")}</div></section>
     <section class="me-card"><b class="me-t">Ziel</b>
       <div class="chips col">${Object.entries(GOALS).map(([k,g])=>chip("goal",k,g[1],g[2])).join("")}</div></section>
     <div class="save-bar"><button class="btn primary big" type="button" id="meSave"${changed?"":" disabled"}>${changed?"Speichern":"Gespeichert"}</button>
-      ${meMsg?`<p class="card-note save-msg">${esc(meMsg)}</p>`:missing.length?`<p class="card-note">Für die Berechnung fehlt noch: ${missing.join(", ")}.</p>`:""}</div>
+      ${meMsg?`<p class="card-note save-msg">${esc(meMsg)}</p>`:missing.length?`<p class="card-note">Fehlt: ${missing.join(", ")}</p>`:""}</div>
     ${c?`<section class="me-card res"><b class="me-t">Dein Kalorienbedarf</b>
       <div class="sum-stats"><div><b>${c.bmr.toLocaleString("de-DE")}</b><small>Grundumsatz</small></div><div><b>${c.tdee.toLocaleString("de-DE")}</b><small>Ruhetag</small></div><div><b>${c.goal.toLocaleString("de-DE")}</b><small>für dein Ziel</small></div></div>
       <ul class="me-list"><li><span>An Trainingstagen zusätzlich</span><b>ca. ${avgT.toLocaleString("de-DE")} kcal</b></li>
@@ -3870,14 +3865,14 @@ function proteinHtml(se){
   if(!Auth.kcalFor("gym")) return ""; const tg=dayTargets(); if(!tg) return "";
   const di=se.date||iso(new Date()); if(di!==iso(new Date())) return "";
   const eaten=sumOf(SLOTS.flatMap(([sl])=>slotList(di,sl))).p, left=Math.round(tg.p-eaten);
-  if(left<=5) return `<div class="prot-card"><b>🥩 Eiweiß heute: ${Math.round(eaten)} von ${tg.p} g</b><span class="card-note">Super, dein Eiweiß für heute ist gedeckt – gut für die Regeneration.</span></div>`;
+  if(left<=5) return `<div class="prot-card"><b>🥩 Eiweiß heute: ${Math.round(eaten)} von ${tg.p} g</b></div>`;
   const recs=Object.entries(recipes).map(([id,r])=>({id,r,n:recipeNut(r)})).filter(o=>o.r&&o.r.title&&o.n&&o.n.p>=15).sort((a,b)=>b.n.p/Math.max(1,b.n.kcal)-a.n.p/Math.max(1,a.n.kcal)).slice(0,3);
   const pc=Math.min(100,eaten/tg.p*100);
   return `<div class="prot-card"><b>🥩 Eiweiß für die Regeneration</b>
     <div class="nbar"><span>Heute gegessen</span><span class="nv">${Math.round(eaten)} / ${tg.p} g</span><i><b style="width:${pc}%"></b></i></div>
     <span class="card-note">Dir fehlen noch etwa <b>${left} g Eiweiß</b>. ${recs.length?"Passend aus deinen Rezepten:":"Schnelle Ideen: Skyr oder Magerquark (ca. 12 g pro 100 g), Eier (ca. 7 g pro Ei), Thunfisch, Hähnchen, Linsen oder ein Proteinshake."}</span>
     ${recs.map(o=>`<button type="button" class="pickrow" data-protadd="${esc(o.id)}"><span class="pk-emo">${CAT_EMO[o.r.category]||"🍽️"}</span><span class="exn"><b>${esc(o.r.title)}</b><small>${fmtKg(Math.round(o.n.p))} g Eiweiß · ${o.n.kcal} kcal pro Portion</small></span><span class="plus">+</span></button>`).join("")}
-    ${recs.length?`<span class="card-note">Antippen trägt eine Portion ins Essen-Tagebuch ein.</span>`:""}</div>`;
+    </div>`;
 }
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-protadd]"); if(!b) return; const r=recipes[b.dataset.protadd]; if(!r) return;
   const n=recipeNut(r)||{kcal:0}, di=iso(new Date()), sl=slotNow(), id=uid(), m={rid:b.dataset.protadd,title:r.title,por:1,at:Date.now(),...n};
@@ -3938,7 +3933,7 @@ function showSummary(id){
     ${proteinHtml(se)}
     ${partnerCompare(se)}
     ${rows.length?`<p class="sec-l">Im Vergleich zum letzten Mal${ups?` · ${ups}× gesteigert`:""}</p><ul class="sum-list">${rows.join("")}</ul>`:`<p class="card-note">Du hast keine Sätze eingetragen.</p>`}
-    <div class="hr-row"><span class="flabel">Herzfrequenz in diesem Training <small>optional</small></span>
+    <div class="hr-row"><span class="flabel">Puls <small>optional</small></span>
       <div class="me-grid"><label>Ø Puls<input data-hr="hrAvg" inputmode="numeric" placeholder="–" value="${esc(se.hrAvg||"")}"></label><label>Max.<input data-hr="hrMax" inputmode="numeric" placeholder="–" value="${esc(se.hrMax||"")}"></label><label>Min.<input data-hr="hrMin" inputmode="numeric" placeholder="–" value="${esc(se.hrMin||"")}"></label></div>
       <small>${kcalBasis(se)}</small></div>
     <div class="sheet-actions"><button class="btn" type="button" data-edit-sess="${esc(id)}">Bearbeiten</button><button class="del" type="button" data-del-sess="${esc(id)}">Löschen</button>
@@ -3952,9 +3947,9 @@ function tplCards(){
   return `<div class="sec-h"><b>Meine Workouts</b><button class="btn primary cal-btn" type="button" id="newTpl">+ Workout</button></div>
     ${ts.length?`<div class="tpls">${ts.map(t=>{ const ex=tEx(t), ty=typeOf({ex:t.ex,title:t.title,col:t.col})||{col:"#888",emo:"🏋️",name:""}, groups=[...new Set(ex.map(x=>x.group))].map(g=>grpOf(g).name);
         return `<button type="button" class="tpl" data-tpl="${esc(t.id)}" style="--tc:${ty.col}"><span class="pb-emo">${ty.emo}</span><span class="pb-txt"><b>${esc(t.title)}</b><small>${ex.length} ${ex.length===1?"Übung":"Übungen"}${groups.length?" · "+esc(groups.join(", ")):""}</small></span>${NEXT}</button>`; }).join("")}</div>`
-      :`<p class="card-note">Noch keine Workouts. Ein Workout ist eine Zusammenstellung deiner Übungen, z.B. „Push“ mit Bankdrücken, Schulterdrücken und Trizeps. Danach legst du es im Wochenplan auf deine Tage.</p>`}
+      :`<p class="card-note">Noch keine Workouts.</p>`}
     ${presetsHtml()}
-    <div class="sec-h"><b>Übungen</b><span class="card-note">nach Muskelgruppen</span></div>`;
+    <div class="sec-h"><b>Übungen</b></div>`;
 }
 // fertige Trainingspläne zum Übernehmen (Übungen aus dem Katalog, Tage: 0 = Montag)
 const PRESETS=[
@@ -3970,8 +3965,7 @@ function presetsHtml(){
   return `<section class="pg-card"><button type="button" class="mus-h" id="presetToggle" aria-expanded="${presetOpen}"><b>Fertige Pläne</b><small>${PRESETS.length} Vorlagen</small>${CHEV}</button>
     ${presetOpen?`<div class="presets">${PRESETS.map(p=>`<div class="preset"><div class="preset-h"><span>${p.emo}</span><b>${esc(p.name)}</b></div><p>${esc(p.txt)}</p>
       <ul>${p.w.map(w=>`<li><b>${esc(w.t)}</b> (${w.days.map(d=>DSHORT[d]).join(", ")}): ${w.ex.map(i=>(catByImg(i)||{}).n).filter(Boolean).join(", ")}</li>`).join("")}</ul>
-      <button class="btn primary" type="button" data-preset="${p.id}">Übernehmen</button></div>`).join("")}</div>
-      <p class="card-note">Workouts und Übungen werden zu deinem Plan hinzugefügt (18:00 Uhr, jede Woche). Zeiten und Tage kannst du danach ändern.</p>`:""}</section>`;
+      <button class="btn primary" type="button" data-preset="${p.id}">Übernehmen</button></div>`).join("")}</div>`:""}</section>`;
 }
 function applyPreset(id){
   const p=PRESETS.find(x=>x.id===id); if(!p||!root) return; const upd={}, byImg={}; exList().forEach(x=>{ if(x.img) byImg[x.img]=x.id; });
@@ -3988,7 +3982,7 @@ document.addEventListener("click",e=>{
 });
 function renderEx(){
   const list=exList();
-  if(!list.length){ $("#list").innerHTML=tplCards()+`<div class="empty"><strong>Noch keine Übungen</strong><span>Klapp eine Muskelgruppe auf: Dort stehen die gängigsten Übungen mit Bildern. Mit „+“ kommen sie in deinen Plan.</span></div>`+GROUPS.map(g=>grpHtml(g,[])).join(""); return; }
+  if(!list.length){ $("#list").innerHTML=tplCards()+`<div class="empty"><strong>Noch keine Übungen</strong></div>`+GROUPS.map(g=>grpHtml(g,[])).join(""); return; }
   $("#list").innerHTML=tplCards()+GROUPS.map(g=>grpHtml(g,list.filter(x=>x.group===g.id).sort((a,b)=>a.name.localeCompare(b.name,"de")))).join("");
 }
 function grpHtml(g,items){
@@ -3997,7 +3991,7 @@ function grpHtml(g,items){
       <span class="gi" style="background:${g.col}22">${g.emo}</span><b>${esc(g.name)}</b><span class="n">${items.length||""}</span>${CHEV}</button>
     ${open?`<div class="grp-body">${items.length?`<p class="sub-l">Meine Übungen</p><div class="exl">${items.map(x=>`<button type="button" class="exrow" data-info="${esc(x.id)}">${thumb(imgOf(x))}<span class="exn"><b>${esc(x.name)}</b><small>${esc(fmtEx(x))}</small></span>${NEXT}</button>`).join("")}</div>`:""}
       ${(()=>{ const have=new Set(items.map(x=>x.name.toLowerCase())), sug=CATALOG.filter(c=>c.g===g.id&&!have.has(c.n.toLowerCase()));
-        return sug.length?`<p class="sub-l">${items.length?"Weitere Übungen":"Gängige Übungen"} <small>· antippen zum Ansehen, + zum Hinzufügen</small></p><div class="exl">${sug.map(c=>`<div class="exrow sugrow"><button type="button" class="sug-open" data-cinfo="${esc(c.img)}">${thumb(c.img)}<span class="exn"><b>${esc(c.n)}</b><small>${c.s?`${c.s} × ${esc(c.r)}`:esc(c.r)}</small></span></button><button type="button" class="plus" data-cadd="${esc(c.img)}" aria-label="${esc(c.n)} hinzufügen">+</button></div>`).join("")}</div>`:""; })()}
+        return sug.length?`<p class="sub-l">${items.length?"Weitere Übungen":"Gängige Übungen"}</p><div class="exl">${sug.map(c=>`<div class="exrow sugrow"><button type="button" class="sug-open" data-cinfo="${esc(c.img)}">${thumb(c.img)}<span class="exn"><b>${esc(c.n)}</b><small>${c.s?`${c.s} × ${esc(c.r)}`:esc(c.r)}</small></span></button><button type="button" class="plus" data-cadd="${esc(c.img)}" aria-label="${esc(c.n)} hinzufügen">+</button></div>`).join("")}</div>`:""; })()}
       <button type="button" class="add-in" data-add-in="${g.id}">+ Eigene Übung für ${esc(g.name)}</button></div>`:""}
   </section>`;
 }
@@ -4058,7 +4052,7 @@ const closeInfo=()=>{ $("#infoModal").hidden=true; info=null; };
 function histHtml(id,x){
   const cardio=x.group==="cardio";
   const pts=mySessions().filter(se=>se.end).sort((a,b)=>a.start-b.start).map(se=>({se,b:best(setsOf(se,id))})).filter(p=>p.b);
-  if(!pts.length) return `<p class="sec-l">Fortschritt</p><p class="card-note">Noch keine Trainings mit dieser Übung. Sobald du sie im Training einträgst, siehst du hier deine Entwicklung.</p>`;
+  if(!pts.length) return `<p class="sec-l">Fortschritt</p><p class="card-note">Noch keine Trainings.</p>`;
   const val=p=>cardio?p.b.tot:(p.b.kg||p.b.reps), vs=pts.map(val), mx=Math.max(...vs), mn=Math.min(...vs), W=300, H=70, pad=8;
   const xy=pts.map((p,i)=>[pts.length===1?W/2:pad+i*(W-2*pad)/(pts.length-1), H-pad-(mx===mn?0.5:(val(p)-mn)/(mx-mn))*(H-2*pad)]);
   const first=vs[0], lastV=vs[vs.length-1], d=Math.round((lastV-first)*10)/10, unit=cardio?"min":(pts[0].b.kg?"kg":"Wdh.");
@@ -4176,7 +4170,7 @@ function openTpl(id){
   const list=exList();
   $("#tplPicks").innerHTML=list.length?GROUPS.map(g=>{ const it=list.filter(x=>x.group===g.id).sort((a,b)=>a.name.localeCompare(b.name,"de")); if(!it.length) return "";
       return `<div class="pg"><b><span class="gdot" style="background:${g.col}"></span>${esc(g.name)}</b>${it.map(x=>`<label class="pick"><input type="checkbox" data-tpick="${esc(x.id)}"${tplEdit.sel.has(x.id)?" checked":""}>${thumb(imgOf(x))}<span class="exn"><b>${esc(x.name)}</b><small>${esc(fmtEx(x))}</small></span></label>`).join("")}</div>`; }).join("")
-    :`<p class="err" style="color:var(--muted)">Du hast noch keine Übungen. Füg sie zuerst unten bei den Muskelgruppen hinzu.</p>`;
+    :`<p class="err" style="color:var(--muted)">Noch keine Übungen.</p>`;
   $("#tplModal").hidden=false; if(!t) setTimeout(()=>$("#tplName").focus(),30);
 }
 const closeTpl=()=>{ $("#tplModal").hidden=true; tplEdit=null; };
@@ -4348,8 +4342,8 @@ function migratePlan(){
 }
 
 // Schalter „Freunde dürfen meinen Gymplan sehen“ steht in den Einstellungen
-Auth.pageSettings.push({sec:"Freunde",label:"Freunde dürfen meinen Gymplan sehen",get:()=>shareOn,disabled:()=>!root||!myUid,
-  note:on=>on?"Sie sehen deine Workouts und deinen Wochenplan und können sie kopieren. Ändern können sie nichts.":"Deine Freunde sehen deinen Plan gerade nicht.",
+Auth.pageSettings.push({sec:"Freunde",label:"Plan für Freunde sichtbar",get:()=>shareOn,disabled:()=>!root||!myUid,
+  note:()=>"",
   set:async on=>{ shareOn=on; await root.child("share/"+myUid).set(on); await applyShare(); render(); }});
 document.addEventListener("ours-pub",()=>{ if(view==="fr") render(); });
 
@@ -4417,7 +4411,7 @@ function spPaint(){
   const it=spState&&spState.item, img=it&&it.album&&it.album.images&&it.album.images.length?it.album.images[it.album.images.length>1?1:0].url:"";
   const who=it?(it.artists?it.artists.map(a=>a.name).join(", "):(it.show&&it.show.name)||""):"";
   $("#spCard").innerHTML=`<div class="sp-top">${img?`<img src="${esc(img)}" alt="">`:`<span class="sp-ph">♪</span>`}
-      <span class="sp-t"><b>${it?esc(it.name):"Gerade läuft nichts"}</b><small>${it?esc(who):"Starte Musik in Spotify, dann siehst du sie hier."}${spState&&spState.device&&it?` · ${esc(spState.device.name)}`:""}</small></span>
+      <span class="sp-t"><b>${it?esc(it.name):"Gerade läuft nichts"}</b><small>${it?esc(who):"Spotify öffnen"}${spState&&spState.device&&it?` · ${esc(spState.device.name)}`:""}</small></span>
       <button class="sp-x" type="button" id="spClose" aria-label="Schließen">×</button></div>
     ${it?`<div class="sp-bar" id="spBar" role="slider" aria-label="Position im Lied" aria-valuemin="0" aria-valuemax="${Math.round(it.duration_ms/1000)}"><i><b id="spFill"></b></i></div>
     <div class="sp-time"><span id="spCur">0:00</span><span>${spFmt(it.duration_ms)}</span></div>`:""}
@@ -4457,8 +4451,8 @@ document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&spOpen) 
 // Eintrag in den Einstellungen
 Auth.pageSettings.push({sec:"Musik",label:"Spotify",button:()=>spTok?"Trennen":"Verbinden",alt:()=>!!spTok,
   noteHtml:()=>!SPOTIFY_CLIENT_ID?`Noch nicht eingerichtet. Weiterleitungs-Adresse für Spotify: <span class="sel">${esc(spRedirect())}</span>`
-    :spTok?`Verbunden${spMe&&spMe.display_name?` als ${esc(spMe.display_name)}`:""}. Unten in der Mitte steuerst du deine Musik.`
-    :spErr&&spMsg?esc(spMsg):"Verbinde dein Spotify, dann kannst du im Gym Lieder sehen und steuern (Steuern braucht Premium).",
+    :spTok?`Verbunden${spMe&&spMe.display_name?` als ${esc(spMe.display_name)}`:""}.`
+    :spErr&&spMsg?esc(spMsg):"",
   disabled:()=>!SPOTIFY_CLIENT_ID,
   action:async()=>{ if(spTok){ spSave(null); spMe=null; spState=null; spUpd(); return; } await spConnect(); }});
 spReady.then(async()=>{ spUpd(); if(spTok){ try{ spMe=await spApi("/me"); }catch(e){} } if(spErr&&spMsg) $("#status").textContent=spMsg; });
@@ -4523,7 +4517,7 @@ function renderRun(){
 }
 function runCardHome(){
   const pk=runpath.prog||"5km", st=runSteps(pk), cur=st.findIndex((_,i)=>!runDone(pk,i)), dn=runDoneN(pk);
-  return `<button type="button" class="rp-home" data-view="run"><span class="rp-hi">🏃</span><span class="dy-n"><b>Lauf-Weg · ${esc(RUN_PROGS[pk].name)}</b><small>${cur<0?"Geschafft! 🎉":`${dn} von ${st.length} · Nächster: Woche ${st[cur].wk}, Lauf ${st[cur].k}`}</small></span><i class="chev">›</i></button>`;
+  return `<button type="button" class="rp-home" data-view="run"><span class="rp-hi">🏃</span><span class="dy-n"><b>Lauf-Weg · ${esc(RUN_PROGS[pk].name)}</b><small>${cur<0?"Geschafft! 🎉":`Woche ${st[cur].wk} · Lauf ${st[cur].k}`}</small></span><i class="chev">›</i></button>`;
 }
 function startSport(id,run){
   if(!root||activeSession()) return; const sp=SPORT(id); if(!sp) return;
