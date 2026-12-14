@@ -792,6 +792,15 @@ body .modal.gd-on:not(.auth-screen){padding-top:max(120px,calc(env(safe-area-ins
 .wk-head{margin-bottom:2px}.wk-title{display:flex;align-items:center;gap:10px;margin:4px 2px 6px}.wk-title span{font-size:30px}.wk-title h2{margin:0;font-size:28px;letter-spacing:-.02em}
 .wk-th{font-size:22px}
 .wk-addex{display:flex;gap:8px;margin-top:8px}.wk-addex input{flex:1}
+.wh{position:relative;display:flex;height:170px;margin:4px 0 6px;-webkit-mask-image:linear-gradient(transparent,#000 28%,#000 72%,transparent);mask-image:linear-gradient(transparent,#000 28%,#000 72%,transparent);touch-action:pan-y}
+.wh-band{position:absolute;left:6px;right:6px;top:68px;height:34px;border-radius:9px;background:rgba(118,118,128,.13);pointer-events:none}
+.wh-col{position:relative;flex:1;height:170px;overflow-y:scroll;scroll-snap-type:y mandatory;padding:68px 0;box-sizing:border-box;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.wh-col::-webkit-scrollbar{display:none}
+.wh-it{height:34px;line-height:34px;text-align:center;scroll-snap-align:center;font-size:20px;color:var(--muted);white-space:nowrap;transition:color .15s}
+.wh-it.on{color:var(--ink);font-weight:500}
+.wh-lbl{display:flex;margin:6px 0 -2px}.wh-lbl span{flex:1;text-align:center;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.dy-sub{cursor:pointer;justify-content:space-between}.dy-sub>b{font-weight:500;color:var(--ink)}.dy-sub.open>b{color:var(--tint)}
+.dy-subb{padding:0 4px}
 @keyframes mPeek{from{transform:translateX(-110%) rotate(-12deg)}to{transform:none}}
 .m-say{display:flex;align-items:flex-end;gap:10px}
 .m-bub{position:relative;margin:0 0 24px;background:var(--surface,#fff);border-radius:16px;padding:10px 13px;font-size:.92rem;line-height:1.35;box-shadow:0 2px 10px rgba(0,0,0,.08);max-width:220px}
@@ -1962,7 +1971,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-225357";
+  const APP_VERSION="2026-12-14-233010";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -4285,6 +4294,30 @@ function openWEdit(wid,onDi){
 }
 const repSum=r=>r.type==="once"?`Einmalig · ${niceD(r.date)}`:r.type==="every"?`Alle ${r.n} Tage ab ${niceD(r.start)}`:
   (r.days.length?`${r.wn>1?`Alle ${r.wn} Wochen`:"Jede Woche"} · ${r.days.slice().sort().map(i=>DSHORT[i]).join(", ")}`:"Tage wählen")+(r.until?` · bis ${niceD(r.until)}`:"");
+/* ---------- Drehräder wie in iOS (öffnen sich in der Zeile) ----------
+   wheel([col(id, items[[wert,text]], aktueller Wert)]) – beim Einrasten ruft whSet(id, wert) auf. */
+const WH_H=34, whItems={}, MON=["Jan.","Feb.","März","Apr.","Mai","Juni","Juli","Aug.","Sep.","Okt.","Nov.","Dez."];
+const whCol=(id,items,val,flex)=>{ whItems[id]=items; const i=Math.max(0,items.findIndex(x=>x[0]===val)); return `<div class="wh-col" data-wh="${id}" data-i="${i}"${flex?` style="flex:${flex}"`:""}>${items.map((x,k)=>`<div class="wh-it${k===i?" on":""}">${x[1]}</div>`).join("")}</div>`; };
+const wheel=cols=>`<div class="wh" data-nodrag><div class="wh-band"></div>${cols.join("")}</div>`;
+const rng=(a,b,f)=>{ const o=[]; for(let i=a;i<=b;i++) o.push([i,f(i)]); return o; };
+const p2=n=>String(n).padStart(2,"0");
+function dateWheel(key,isoVal){ const d=new Date((isoVal||iso(new Date()))+"T12:00"), y0=new Date().getFullYear();
+  return wheel([whCol(key+"-d",rng(1,31,i=>i+"."),d.getDate()),whCol(key+"-m",rng(0,11,i=>MON[i]),d.getMonth(),1.4),whCol(key+"-y",rng(y0-1,y0+4,i=>String(i)),d.getFullYear())]); }
+const AL_OPTS=[[null,"Ohne"],[0,"Beim Start"],[5,"5 min vorher"],[10,"10 min vorher"],[15,"15 min vorher"],[20,"20 min vorher"],[30,"30 min vorher"],[45,"45 min vorher"],[60,"1 Std. vorher"],[90,"1,5 Std. vorher"],[120,"2 Std. vorher"],[180,"3 Std. vorher"],[1440,"1 Tag vorher"]];
+function initWheels(root){ (root||document).querySelectorAll(".wh-col").forEach(el=>{
+  el.scrollTop=(+el.dataset.i)*WH_H; el._lock=Date.now();
+  el.addEventListener("scroll",()=>{ const i=Math.round(el.scrollTop/WH_H); if(i!==el._on){ el._on=i; el.querySelectorAll(".wh-it").forEach((x,k)=>x.classList.toggle("on",k===i)); }
+    if(Date.now()-el._lock<250) return; clearTimeout(el._t);
+    el._t=setTimeout(()=>{ const it=(whItems[el.dataset.wh]||[])[Math.round(el.scrollTop/WH_H)]; if(it){ if(window.OursHaptic) OursHaptic(); whSet(el.dataset.wh,it[0]); } },160); },{passive:true}); }); }
+function whSet(id,v){ const d=dayEdit; if(!d) return; const r=d.rep;
+  if(id==="th"||id==="tm"){ const [h,m]=(d.time||"18:00").split(":").map(Number); d.time=id==="th"?`${p2(v)}:${p2(m)}`:`${p2(h)}:${p2(v)}`; }
+  else if(id==="dh"||id==="dm"){ const h=Math.floor(d.dur/60), m=d.dur%60; d.dur=Math.max(5,id==="dh"?v*60+m:h*60+v); }
+  else if(id==="wn") r.wn=v; else if(id==="rn") r.n=v;
+  else if(id==="al0"){ d.al[0]=v; if(v==null) d.al[1]=null; } else if(id==="al1") d.al[1]=v;
+  else { const [key,part]=id.split("-"), base=new Date((r[key]||(key==="until"?iso(new Date(Date.now()+90*864e5)):iso(new Date())))+"T12:00");
+    let y=base.getFullYear(), mo=base.getMonth(), da=base.getDate(); if(part==="d") da=v; if(part==="m") mo=v; if(part==="y") y=v;
+    da=Math.min(da,new Date(y,mo+1,0).getDate()); r[key]=`${y}-${p2(mo+1)}-${p2(da)}`; }
+  renderDay(); }
 function renderDay(){
   const d=dayEdit, t=d.tpl&&templates[d.tpl], ts=tplList(), tex=t?tEx(t):[], sel=d.ex||tex.map(x=>x.id), r=d.rep;
   const sec=(k,lab,val,body)=>`<div class="dy-s${d.open===k?" open":""}"><button type="button" class="dy-h" data-dyo="${k}"><span>${lab}</span><b>${val}</b><i class="dy-chev"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i></button>${d.open===k?`<div class="dy-b">${body}</div>`:""}</div>`;
@@ -4294,28 +4327,30 @@ function renderDay(){
     ${(()=>{ const extra=sel.filter(id=>!tex.some(x=>x.id===id)&&exercises[id]); return extra.map(id=>{ const x={id,...exercises[id]}; return `<button type="button" class="dy-opt" data-dyex="${esc(id)}"><span class="dy-emo">${grpOf(x.group).emo}</span><span class="dy-n"><b>${esc(x.name)}</b><small>nur für diesen Termin</small></span><i class="dy-check" aria-checked="true"></i></button>`; }).join(""); })()}
     <div class="dy-add"><input type="search" id="dyExQ" placeholder="+ Übung dazunehmen …" value="${esc(d.exq)}" autocomplete="off"><div id="dyExHits">${dyHits()}</div></div>
     ${d.ex?`<button type="button" class="dy-link" data-dyexreset>Wie im Workout</button>`:""}`:"";
-  const durBody=`<div class="dy-step"><button type="button" data-dydur="-5" aria-label="Kürzer">−</button><span class="dy-hm"><input id="dyH" inputmode="numeric" maxlength="2" value="${Math.floor(d.dur/60)}"><small>Std.</small><input id="dyM" inputmode="numeric" maxlength="2" value="${d.dur%60}"><small>min</small></span><button type="button" data-dydur="5" aria-label="Länger">+</button></div>
-    <div class="chips">${[30,45,60,75,90,120].map(m=>`<button type="button" class="chip" data-dur="${m}" aria-pressed="${d.dur===m}">${DUR_TXT(m)}</button>`).join("")}</div>`;
+  const [th,tm]=(d.time||"18:00").split(":").map(Number);
+  const timeBody=wheel([whCol("th",rng(0,23,p2),th),whCol("tm",rng(0,59,p2),tm)]);
+  const durBody=wheel([whCol("dh",rng(0,10,i=>i+" Std."),Math.floor(d.dur/60)),whCol("dm",rng(0,59,i=>i+" min"),d.dur%60)]);
+  const fmtD=v=>v?new Date(v+"T12:00").toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"short",year:"numeric"}):"Nie";
+  const sub=(k,lab,val,body,extra)=>`<button type="button" class="dy-row dy-sub${d.sub===k?" open":""}" data-dysub="${k}"><span>${lab}</span><b>${val}</b></button>${d.sub===k?`<div class="dy-subb">${body}${extra||""}</div>`:""}`;
   const repBody=`<div class="seg rep-seg" role="group"><button type="button" data-rep="once" aria-pressed="${r.type==="once"}">Einmalig</button><button type="button" data-rep="weekly" aria-pressed="${r.type==="weekly"}">Wöchentlich</button><button type="button" data-rep="every" aria-pressed="${r.type==="every"}">Alle … Tage</button></div>
     ${r.type==="weekly"?`<div class="chips wdays">${DSHORT.map((x,i)=>`<button type="button" class="chip" data-rd="${i}" aria-pressed="${r.days.includes(i)}">${x}</button>`).join("")}</div>
-      <div class="dy-row"><span>Rhythmus</span><div class="dy-step sm"><button type="button" data-dywn="-1" aria-label="Weniger">−</button><b>${r.wn>1?`alle ${r.wn} Wochen`:"jede Woche"}</b><button type="button" data-dywn="1" aria-label="Mehr">+</button></div></div>
-      ${r.wn>1?`<label class="dy-row"><span>Ab</span><input type="date" id="repStart" value="${esc(r.start)}"></label>`:""}`:""}
-    ${r.type==="every"?`<div class="dy-row"><span>Alle</span><div class="dy-step sm"><button type="button" data-repn="-1" aria-label="Weniger">−</button><b>${r.n} Tage</b><button type="button" data-repn="1" aria-label="Mehr">+</button></div></div><label class="dy-row"><span>Ab</span><input type="date" id="repStart" value="${esc(r.start)}"></label>`:""}
-    ${r.type==="once"?`<label class="dy-row"><span>Am</span><input type="date" id="repDate" value="${esc(r.date)}"></label>`:""}
-    ${r.type!=="once"?`<label class="dy-row"><span>Endet</span><input type="date" id="repUntil" value="${esc(r.until||"")}"></label>${r.until?`<button type="button" class="dy-link" data-dyuntil>Nie</button>`:""}`:""}`;
+      ${sub("wn","Rhythmus",r.wn>1?`alle ${r.wn} Wochen`:"jede Woche",wheel([whCol("wn",rng(1,8,i=>i>1?`alle ${i} Wochen`:"jede Woche"),r.wn||1)]))}
+      ${r.wn>1?sub("start","Ab",fmtD(r.start),dateWheel("start",r.start)):""}`:""}
+    ${r.type==="every"?sub("rn","Alle",r.n>1?`${r.n} Tage`:"jeden Tag",wheel([whCol("rn",rng(1,60,i=>i>1?`alle ${i} Tage`:"jeden Tag"),r.n||1)]))+sub("start","Ab",fmtD(r.start),dateWheel("start",r.start)):""}
+    ${r.type==="once"?sub("date","Am",fmtD(r.date),dateWheel("date",r.date)):""}
+    ${r.type!=="once"?sub("until","Endet",fmtD(r.until),dateWheel("until",r.until||iso(new Date(Date.now()+90*864e5))),r.until?`<button type="button" class="dy-link" data-dyuntil>Nie enden</button>`:""):""}`;
   const alTxt=alSum(d.al);
-  const alOwn=k=>d.al[k]!=null&&(d.alc&&d.alc[k]||!GAL.some(g=>g[0]===d.al[k]));
-  const alOpt=k=>GAL.map(([v,l])=>`<option value="${v==null?"":v}"${!alOwn(k)&&(d.al[k]??null)===v?" selected":""}>${k&&v==null?"Kein 2. Hinweis":l}</option>`).join("")+`<option value="c"${alOwn(k)?" selected":""}>Eigene Zeit …</option>`;
-  const alC=k=>alOwn(k)?`<label class="dy-row"><span></span><span class="dy-hm"><input id="dyAlC${k}" inputmode="numeric" maxlength="4" value="${d.al[k]}"><small>min vorher</small></span></label>`:"";
+  const alBody=`<div class="wh-lbl"><span>1. Hinweis</span><span>2. Hinweis</span></div>`+wheel([whCol("al0",AL_OPTS,d.al[0]??null),whCol("al1",AL_OPTS.map(x=>x[0]==null?[null,"Keiner"]:x),d.al[1]??null)]);
   $("#dayBody").innerHTML=`<div class="dy-nav"><button type="button" class="dy-cancel" id="dayCancel">Abbrechen</button><b>${d.wid?"Plan ändern":"In den Plan"}</b><button class="dy-save" type="submit">${d.wid?"Sichern":"Hinzufügen"}</button></div>
     <div class="dy-card">${sec("tpl","Workout",t?esc(t.title):"wählen",tplBody)}${t?sec("ex","Übungen",d.ex?`${sel.length} ausgewählt`:`alle ${tex.length}`,exBody):""}</div>
-    <div class="dy-card"><label class="dy-row dy-top"><span>Uhrzeit</span><input type="time" id="dayTime" value="${esc(d.time)}"></label>${sec("dur","Dauer",DUR_TXT(d.dur),durBody)}${sec("rep","Wiederholen",esc(repSum(r)),repBody)}</div>
-    <div class="dy-card">${sec("al","Hinweis",esc(alTxt),`<label class="dy-row"><span>1.</span><select id="dayAl0">${alOpt(0)}</select></label>${alC(0)}${d.al[0]!=null?`<label class="dy-row"><span>2.</span><select id="dayAl1">${alOpt(1)}</select></label>${alC(1)}`:""}`)}
+    <div class="dy-card">${sec("time","Uhrzeit",d.time?d.time+" Uhr":"–",timeBody)}${sec("dur","Dauer",DUR_TXT(d.dur),durBody)}${sec("rep","Wiederholen",esc(repSum(r)),repBody)}</div>
+    <div class="dy-card">${sec("al","Hinweis",esc(alTxt),alBody)}
       <label class="dy-row dy-top"><span>Ort</span><input type="text" id="dayPlace" maxlength="40" placeholder="z. B. FitX Innenstadt" value="${esc(d.place)}"></label>
       <label class="dy-row dy-top"><span>Notiz</span><input type="text" id="dayNote" maxlength="80" placeholder="z. B. Beine schwer" value="${esc(d.note)}"></label></div>
     <p class="err" id="dayErr" hidden></p>
     ${t&&!t.sport?`<div class="dy-card dy-col"><span>Farbe</span>${colPicker(t.col||"",`data-wcol-t="${esc(d.tpl)}" data-wcol`)}</div>`:""}
     ${d.wid?`<div class="dy-card"><button class="dy-delrow" type="button" id="dayRest">${d.sure?"Wirklich löschen? Tippen zum Bestätigen":"Aus dem Plan nehmen"}</button></div>`:""}`;
+  initWheels($("#dayBody"));
 }
 function dyHits(){ const d=dayEdit, q=(d.exq||"").trim().toLowerCase(); if(!q) return ""; const t=d.tpl&&templates[d.tpl], sel=d.ex||tEx(t).map(x=>x.id);
   return exList().filter(x=>x.name.toLowerCase().includes(q)&&!sel.includes(x.id)).slice(0,6).map(x=>`<button type="button" class="dy-opt" data-dyadd="${esc(x.id)}"><span class="dy-emo">${grpOf(x.group).emo}</span><span class="dy-n"><b>${esc(x.name)}</b></span><i class="chev">+</i></button>`).join(""); }
@@ -4326,6 +4361,7 @@ $("#dayModal").addEventListener("click",e=>{
   if(T.closest("#dayCancel")) return closeDay();
   const wc=T.closest("[data-wcol-t]"); if(wc){ setTplCol(wc.dataset.wcolT,wc.dataset.wcol); renderDay(); return; }
   const o=T.closest("[data-dyo]"); if(o){ d.open=d.open===o.dataset.dyo?null:o.dataset.dyo; renderDay(); return; }
+  const sb=T.closest("[data-dysub]"); if(sb){ d.sub=d.sub===sb.dataset.dysub?null:sb.dataset.dysub; renderDay(); return; }
   const pt=T.closest("[data-pt]"); if(pt){ if(d.tpl!==pt.dataset.pt) d.ex=null; d.tpl=pt.dataset.pt; d.open=null; if(window.OursHaptic) OursHaptic(); renderDay(); return; }
   const xe=T.closest("[data-dyex]"); if(xe){ const t=templates[d.tpl], all=tEx(t).map(x=>x.id); d.ex=d.ex||all.slice(); const id=xe.dataset.dyex; d.ex=d.ex.includes(id)?d.ex.filter(x=>x!==id):[...d.ex,id];
     if(d.ex.length===all.length&&all.every(x=>d.ex.includes(x))) d.ex=null; renderDay(); return; }
