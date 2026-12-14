@@ -21,6 +21,7 @@
 // - mode "fin-sync": Kontostände und Umsätze abrufen (nur lesen)
 // - mode "fin-end": Verbindung zur Bank wieder trennen
 // - mode "fin-cat": Umsätze automatisch Kategorien zuordnen (Claude)
+// - mode "fin-ask": Frage zu den eigenen Finanzen beantworten (Claude, Reiter „Analyse“)
 // - mode "fin-name": saubere Händlernamen, Kategorie und Webseite (für das Logo) je Händler (Claude)
 // - mode "fin-switch": Wechsel-Check – günstigere Tarife für einen Vertrag (Claude mit Websuche)
 // - mode "meal-swap": ein Gericht im Wochenplan neu würfeln (passt zur Woche, Einkaufsliste wird angepasst)
@@ -777,6 +778,18 @@ Jeder Umsatz: Empfänger | Verwendungszweck | Betrag (negativ = Ausgabe). Antwor
     const list = Array.isArray(out.items) ? out.items : [];
     return { items: items.map((_, i) => { const r = list[i] || {}; return { name: String(r.name || "").slice(0, 40), cat: r.cat || "Sonstiges", sure: !!r.sure,
       domain: /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(r.domain || "") ? String(r.domain).toLowerCase().replace(/^www\./, "") : "" }; }) };
+  }
+  if (mode === "fin-ask") {
+    // Frage zu den eigenen Finanzen (Reiter „Analyse“): die Seite schickt eine Zusammenfassung (Monate, Kategorien, Händler, Verträge, letzte Umsätze)
+    if (!env.ANTHROPIC_API_KEY) throw fail(500, "Der Claude-Schlüssel fehlt in Cloudflare.");
+    const q = String(body.question || "").slice(0, 400).trim(); if (!q) throw fail(400, "Die Frage fehlt.");
+    const data = JSON.stringify(body.data || {}).slice(0, 60000);
+    const schema = { type: "object", additionalProperties: false, required: ["answer"], properties: { answer: { type: "string" } } };
+    const system = `Du bist ein freundlicher, ehrlicher Finanz-Assistent in einer privaten Haushalts-App. Antworte auf Deutsch, kurz und konkret (höchstens ca. 150 Wörter), mit echten Zahlen aus den Daten.
+Nutze nur die mitgeschickten Daten (Beträge in Euro, negative Umsätze = Ausgaben). Wenn die Daten für eine Antwort nicht reichen, sag das ehrlich.
+Formatierung: kurze Absätze, bei Aufzählungen Zeilen mit "- ", wichtige Zahlen mit **fett**. Keine Überschriften, keine Tabellen. Keine Anlageberatung zu einzelnen Wertpapieren.`;
+    const out = await callClaude(env.ANTHROPIC_API_KEY, system, `Frage: ${q}\n\nDaten:\n${data}`, schema, 2000);
+    return { answer: String(out.answer || "").slice(0, 4000) };
   }
   throw fail(400, "Unbekannte Anfrage.");
 }

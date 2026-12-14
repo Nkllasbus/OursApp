@@ -254,6 +254,40 @@ header{border-bottom:0!important}
 .tx-acc b{font-size:1.25rem;font-weight:700;letter-spacing:-.01em}
 .tx-acc small{color:var(--muted);font-size:.85rem}
 .tx-bal{font-size:2rem;font-weight:700;letter-spacing:-.02em;margin:-4px 4px 0}
+.ask-card{background:var(--surface);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;box-shadow:0 1px 2px var(--shadow)}
+.ask-h{display:flex;align-items:center;gap:8px;font-size:1.15rem}.ask-h b{font-weight:700}.spark{color:var(--tint,var(--accent));font-size:1.2rem}
+.ask-f{display:flex;align-items:flex-end;gap:8px;background:var(--surface2);border-radius:14px;padding:8px 8px 8px 12px}
+#list .ask-f textarea#askQ,.ask-f textarea{-webkit-appearance:none;appearance:none;border-radius:0!important;flex:1;border:0!important;background:transparent!important;resize:none;font:inherit;font-size:1rem;color:var(--ink);outline:0;padding:4px 0!important;box-shadow:none!important;min-height:44px}
+.ask-go{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--tint,var(--accent));color:#fff;display:grid;place-items:center;cursor:pointer}.ask-go svg{width:18px;height:18px}
+.ask-chips{display:flex;flex-wrap:wrap;gap:6px}.ask-chips .chip{font-size:.82rem}
+.ask-ans{font-size:.98rem;line-height:1.5}.ask-ans p{margin:0 0 10px}.ask-ans ul{margin:0 0 10px;padding-left:20px;display:block}.ask-ans li{margin:2px 0;list-style:disc}
+.ask-wait{display:inline-flex;gap:3px;margin-right:6px}.ask-wait i{width:6px;height:6px;border-radius:50%;background:var(--tint,var(--accent));animation:askB 1s infinite}.ask-wait i:nth-child(2){animation-delay:.15s}.ask-wait i:nth-child(3){animation-delay:.3s}
+@keyframes askB{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.ana-card{display:flex;flex-direction:column;gap:8px;width:100%;text-align:left;border:0;font:inherit;color:var(--ink);background:var(--surface);border-radius:18px;padding:14px 16px;box-shadow:0 1px 2px var(--shadow);cursor:pointer}
+.ana-t{display:flex;justify-content:space-between;align-items:center;gap:8px}.ana-t b{font-size:1rem;font-weight:600}
+.ana-b{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}.ana-l{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ana-big{font-size:1.9rem;font-weight:700;letter-spacing:-.02em;line-height:1.1}.ana-l small{color:var(--muted);font-size:.85rem}
+.ana-c{flex:none;width:120px;display:flex;justify-content:flex-end;align-items:flex-end}
+.ana-leg{display:flex;align-items:center;gap:6px;font-size:.75rem;color:var(--muted)}.ana-leg i{width:9px;height:9px;border-radius:3px;display:inline-block}.ana-leg span{display:inline-flex;align-items:center;gap:5px;margin-right:10px}
+.ana-card .pos,.note .pos,.pos{color:var(--plus)}.ana-card .neg,.note .neg{color:var(--minus)}
+.ana-card.mr{flex-direction:row;align-items:center;gap:14px}
+.cal{flex:none;width:54px;height:54px;border-radius:12px;background:var(--surface);box-shadow:inset 0 0 0 2px var(--tint,var(--accent));display:grid;place-items:center;position:relative;overflow:hidden}
+.cal::before{content:"";position:absolute;left:0;right:0;top:0;height:13px;background:var(--tint,var(--accent))}.cal i{font-style:normal;font-weight:800;font-size:.95rem;margin-top:10px;color:var(--tint,var(--accent))}
+.mr-t{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}.mr-t b{font-weight:600;font-size:1rem}.mr-t small{color:var(--muted);font-size:.82rem}.mr-t small.up{color:var(--minus)}.mr-t small.down{color:var(--plus)}
+.ring{position:relative;display:grid;place-items:center}.ring b{position:absolute;font-size:.9rem;font-weight:700}
+.ana-new{width:100%;border:0;border-radius:999px;background:rgba(125,20,38,.08);color:var(--tint,var(--accent));font:inherit;font-weight:600;font-size:1rem;padding:14px;cursor:pointer}
+.ana-donut{position:relative;display:grid;place-items:center;margin:6px auto}.ana-donut span{position:absolute;display:flex;flex-direction:column;align-items:center}.ana-donut b{font-size:1.1rem}.ana-donut small{color:var(--muted);font-size:.75rem}
+.hbars{display:flex;flex-direction:column;gap:10px}.hbars p{margin:0;display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;font-size:.92rem}
+.hbars p span{display:flex;align-items:center;gap:7px;min-width:0}.hbars .dot,.flabel .dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+.hbars b{font-weight:600}.hbars b small{color:var(--muted);font-weight:500;font-size:.75rem}
+.hbars em{grid-column:1/-1;height:6px;border-radius:999px;background:var(--surface2);overflow:hidden}.hbars em i{display:block;height:100%;border-radius:999px}
+.ana-big-chart{margin:6px 0}.ana-read{margin:0 0 6px;font-size:.88rem;color:var(--muted);min-height:1.3em}.ana-read b{color:var(--ink)}
+.ana-big-chart svg,.ana-line svg{touch-action:none;display:block}.ana-line{margin:8px 0}
+.ana-tab{width:100%;border-collapse:collapse;font-size:.88rem;margin-top:8px}.ana-tab th{text-align:right;color:var(--muted);font-weight:500;padding:4px 2px}.ana-tab th:first-child,.ana-tab td:first-child{text-align:left}
+.ana-tab td{text-align:right;padding:6px 2px;border-top:.5px solid var(--line)}
+.af-m{max-height:150px;overflow:auto;margin-top:8px}.af-m .chip[hidden]{display:none}
+.af-kinds{display:flex;flex-direction:column;gap:8px}.af-k{display:flex;align-items:center;gap:10px;border:1.5px solid var(--line);background:var(--surface);border-radius:14px;padding:12px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.af-k span{font-size:1.2rem;width:26px;text-align:center}.af-k[aria-pressed="true"]{border-color:var(--tint,var(--accent));background:rgba(125,20,38,.05)}
 .tx-top{display:flex;margin:-4px 0 -6px}
 .tx-back{border:0;background:none;padding:4px 0;font:inherit;font-size:1rem;font-weight:600;color:var(--tint,var(--accent));cursor:pointer}
 .tx-search{display:flex;align-items:center;gap:8px;background:rgba(118,118,128,.12);border-radius:12px;padding:0 12px;height:40px;color:var(--muted)}
@@ -1450,7 +1484,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-084918";
+  const APP_VERSION="2026-12-14-085810";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -2300,7 +2334,7 @@ const CATS=["Lebensmittel","Essen gehen","Wohnen","Mobilität","Shopping","Freiz
 const ago=t=>{ if(!t) return "noch nie"; const m=Math.round((Date.now()-t)/60000); return m<1?"gerade eben":m<60?`vor ${m} Min.`:m<1440?`vor ${Math.round(m/60)} Std.`:`vor ${Math.round(m/1440)} Tagen`; };
 const maskIban=i=>i?String(i).replace(/\s/g,"").replace(/^(.{4}).*(.{4})$/,"$1 •••• $2"):"";
 
-let fin={accounts:{},tx:{},eb:{},meta:{},contracts:{},rules:{},alias:{},aicat:{},ai:{},budgets:{},budgetHist:{},adj:{}}, sheetCtx=null, myName="";
+let fin={accounts:{},tx:{},eb:{},meta:{},contracts:{},rules:{},alias:{},aicat:{},ai:{},analyses:{},budgets:{},budgetHist:{},adj:{}}, sheetCtx=null, myName="";
 const finRef=p=>fdb().ref(`users/${myUid}/fin${p?"/"+p:""}`);
 const openSheet=html=>{ $("#sheet").innerHTML=html; $("#sheetModal").hidden=false; };
 const closeSheet=()=>{ $("#sheetModal").hidden=true; sheetCtx=null; };
@@ -2415,7 +2449,7 @@ function sortTop(n){
   else if(pf) b.style.top=pf.offsetTop+"px";
 }
 const sortH=k=>sortMode===k?`<span class="sort-h" aria-label="Verschieben"><i></i><i></i><i></i></span>`:"";
-const SOON_TXT={analysis:["📊","Analyse","Hier siehst du bald, wofür dein Geld draufgeht."]};
+const SOON_TXT={};
 
 // eingeklappte Kontogruppen (nur auf diesem Gerät gemerkt)
 let collapsed={}; try{ collapsed=JSON.parse(localStorage.getItem("budget.collapsed")||"{}")||{}; }catch(e){}
@@ -2430,6 +2464,7 @@ function render(){
   if(tab!=="overview") sortTop(0);
   if(txView&&txOne&&!(fin.accounts||{})[txAcc]){ txView=false; txOne=false; txAcc=""; }
   if(tab==="overview"&&txView){ $("#count").textContent="Umsätze"; $("#list").innerHTML=renderTxView(); sortTop(0); return; }
+  if(tab==="analysis"){ $("#count").textContent="Analyse"; $("#list").innerHTML=renderAna(); return; }
   if(tab!=="overview"){ const [ic,t,txt]=SOON_TXT[tab]||["✨",tab,""]; $("#count").textContent=t;
     $("#list").innerHTML=`<div class="soon-card"><span>${ic}</span><b>Kommt als Nächstes</b><p>${esc(txt)}</p></div>`; return; }
   const accs=Object.entries(fin.accounts||{}).map(([id,a])=>({id,...a})), total=accs.reduce((a,x)=>a+(x.balance||0),0);
@@ -3112,6 +3147,261 @@ document.addEventListener("click",e=>{
     const k=sheetCtx.key; fin.contracts={...fin.contracts}; delete fin.contracts[k]; finRef("contracts/"+k).remove().catch(showErr); closeSheet(); render(); return; }
 });
 
+/* ---------- Reiter „Analyse“ ----------
+   Frage an Claude (Worker „fin-ask“), Monatsrückblick, Einnahmen & Ausgaben (Durchschnitt, letzte Monate, Ausgaben-Trend),
+   eigene Analysen (fin.analyses/<id> = {name, cats[], merch[], accs[], type: all|out|in, kind: time|dist|io|avg}) und Vermögen
+   (Entwicklung aus Kontostand minus späterer Umsätze, Verteilung nach Kontoart, Notgroschen mit Ziel fin.meta.emergency). */
+const COL_IN="#3f70b8", COL_OUT="#c7514a";
+const ACC_GRP=[["Girokonten",a=>["giro","credit"].includes(atypeOf(a)),"#3f70b8"],["Tagesgeld & Sparen",a=>["tagesgeld","spar"].includes(atypeOf(a)),"#3f9a5e"],["Depots",a=>atypeOf(a)==="depot","#8a63b5"],["Wallets & Bargeld",a=>["wallet","cash"].includes(atypeOf(a)),"#d08440"]];
+const monthRange=back=>{ const n=new Date(), s=new Date(n.getFullYear(),n.getMonth()-back,1), e=new Date(n.getFullYear(),n.getMonth()-back+1,0); return {start:iso(s),end:iso(e),d:s,label:MONTHS[s.getMonth()],short:MONTHS[s.getMonth()].slice(0,3)}; };
+const isSpendCat=c=>!NO_SPEND.has(c)&&!INCOME_CATS.has(c)&&c!==SAVE_CAT;
+// Ausgaben, Einnahmen und Gespartes in einem Kalendermonat (ohne Umbuchungen; Rückzahlungen ziehen Ausgaben ab)
+function monthStats(back,filter){
+  const r=monthRange(back), byCat={}; let out=0, inc=0, saved=0, n=0;
+  allTx().forEach(t=>{ if(t.ex||!t.date||t.date<r.start||t.date>r.end) return; if(filter&&!filter(t)) return; const c=catOfC(t);
+    if(NO_SPEND.has(c)) return; n++;
+    if(t.amount<0){ if(c===SAVE_CAT){ saved-=t.amount; return; } if(INCOME_CATS.has(c)) return; byCat[c]=(byCat[c]||0)-t.amount; out-=t.amount; }
+    else if(c===BACK_CAT) { out=Math.max(0,out-t.amount); }
+    else if(INCOME_CATS.has(c)||c==="Sonstige Einnahmen") inc+=t.amount; });
+  return {...r,byCat,out,inc,saved,n};
+}
+const firstTxDate=()=>{ let m=null; allTx().forEach(t=>{ if(t.date&&(!m||t.date<m)) m=t.date; }); return m; };
+// wie viele abgeschlossene Monate es Daten gibt (max. 12)
+function fullMonths(max=12){ const f=firstTxDate(); if(!f) return 0; const d=fromIso(f), n=new Date(); let k=(n.getFullYear()-d.getFullYear())*12+n.getMonth()-d.getMonth(); if(d.getDate()>3) k--; return Math.max(0,Math.min(max,k)); }
+
+/* --- kleine SVG-Diagramme (dünne Marken, 2px-Abstand zwischen Flächen, keine Doppelachsen) --- */
+function donutSVG(parts,size=88,ring=12){
+  const tot=parts.reduce((a,p)=>a+Math.max(0,p.v),0), r=(size-ring)/2, C=2*Math.PI*r; if(!tot) return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--surface2)" stroke-width="${ring}"/></svg>`;
+  let off=0; const gap=parts.length>1?2:0;
+  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true" style="transform:rotate(-90deg)">${parts.filter(p=>p.v>0).map(p=>{ const len=p.v/tot*C, seg=Math.max(.5,len-gap);
+    const s=`<circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${p.col}" stroke-width="${ring}" stroke-dasharray="${seg.toFixed(2)} ${(C-seg).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}"/>`; off+=len; return s; }).join("")}</svg>`;
+}
+// gruppierte Monatsbalken: series = [{key,col}], rows = [{label, <key>:wert}]
+function barsSVG(rows,series,w=140,h=64,opt={}){
+  const mx=Math.max(1,...rows.flatMap(r=>series.map(s=>r[s.key]||0))), gw=w/rows.length, bw=Math.max(3,Math.min(14,(gw-6)/series.length-2)), base=h-(opt.labels?14:0);
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" preserveAspectRatio="none" aria-hidden="true">${rows.map((r,i)=>{ const x0=i*gw+(gw-(bw+2)*series.length+2)/2;
+    return series.map((s,j)=>{ const v=r[s.key]||0, bh=Math.max(v?2:0,(v/mx)*(base-4)), x=x0+j*(bw+2), y=base-bh, rr=Math.min(3,bw/2,bh);
+      return bh?`<path d="M${x},${base} V${y+rr} Q${x},${y} ${x+rr},${y} H${x+bw-rr} Q${x+bw},${y} ${x+bw},${y+rr} V${base} Z" fill="${s.col}"${opt.dim!=null&&opt.dim!==i?' opacity=".35"':""}/>`:""; }).join("")
+      +(opt.labels?`<text x="${i*gw+gw/2}" y="${h-2}" text-anchor="middle" font-size="9" fill="var(--muted)">${esc(r.label)}</text>`:""); }).join("")}
+    <line x1="0" x2="${w}" y1="${base+.5}" y2="${base+.5}" stroke="var(--line)" stroke-width="1"/></svg>`;
+}
+function lineSVG(pts,w=140,h=64,col="var(--tint,var(--accent))",opt={}){
+  if(pts.length<2) return "";
+  const vs=pts.map(p=>p.v), lo=Math.min(...vs), hi=Math.max(...vs), pad=(hi-lo)*.08||1, a=lo-pad, b=hi+pad;
+  const X=i=>i/(pts.length-1)*w, Y=v=>h-(v-a)/(b-a)*h, d=pts.map((p,i)=>`${i?"L":"M"}${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join(" ");
+  const gid="g"+Math.random().toString(36).slice(2,7);
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" preserveAspectRatio="none" aria-hidden="true"${opt.id?` id="${opt.id}"`:""}><defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".18"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${d} L${w},${h} L0,${h} Z" fill="url(#${gid})"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>
+    ${opt.id?`<line class="xh" x1="0" x2="0" y1="0" y2="${h}" stroke="var(--muted)" stroke-width="1" vector-effect="non-scaling-stroke" visibility="hidden"/>`:""}</svg>`;
+}
+// Vermögen je Tag: aktueller Stand minus alle späteren Umsätze (je Konto); Konten ohne Umsätze bleiben gleich
+function wealthSeries(days){
+  const accs=Object.entries(fin.accounts||{}), today=new Date(); today.setHours(0,0,0,0);
+  const after={}; allTx().forEach(t=>{ if(!t.acc||!t.date||t.pending) return; (after[t.date]=after[t.date]||0); after[t.date]+=t.amount; });
+  const known=new Set(accs.map(([id])=>id)), tot=accs.reduce((x,[,a])=>x+(a.balance||0),0), f=firstTxDate();
+  const pts=[]; let v=tot; const start=new Date(today); start.setDate(start.getDate()-days);
+  const lim=f?fromIso(f):start, from=start<lim?lim:start;
+  for(let d=new Date(today);d>=from;d.setDate(d.getDate()-1)){ const k=iso(d); pts.push({d:k,v}); v-=(after[k]||0); }
+  return pts.reverse();
+}
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const pct=(a,b)=>b?Math.round(a/b*100):0;
+
+function anaCard(id,title,big,sub,chart,extra=""){
+  return `<button type="button" class="ana-card" data-ana="${id}"><span class="ana-t"><b>${title}</b><i class="chev">›</i></span>
+    <span class="ana-b"><span class="ana-l"><span class="ana-big num">${big}</span>${sub?`<small>${sub}</small>`:""}</span><span class="ana-c">${chart}</span></span>${extra}</button>`;
+}
+function renderAna(){
+  if(!Object.keys(fin.tx||{}).length&&!Object.keys(fin.accounts||{}).length) return `<div class="empty">Verbinde ein Konto, dann siehst du hier, wofür dein Geld draufgeht.</div>`;
+  const fm=fullMonths(), nAvg=Math.max(1,Math.min(3,fm)), last=monthStats(1), prev=monthStats(2);
+  let h=`<div class="ask-card"><div class="ask-h"><span class="spark">✦</span><b>Frage etwas</b></div>
+    <form class="ask-f" id="askF"><textarea id="askQ" rows="2" maxlength="400" placeholder="Stelle irgendeine Frage zu deinem Geld"></textarea><button type="submit" class="ask-go" aria-label="Fragen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
+    <div class="ask-chips">${[["🍔","Wie viel gebe ich fürs Essen aus?"],["💸","Wie kann ich mehr sparen?"],["📈","Wofür gebe ich mehr aus als sonst?"],["🔁","Welche Abos könnte ich kündigen?"]].map(([e,q])=>`<button type="button" class="chip" data-ask="${esc(q)}">${e} ${esc(q)}</button>`).join("")}</div></div>`;
+  // Monatsrückblick
+  h+=`<div class="sec-head"><h2>Monatsrückblick</h2></div>
+    <button type="button" class="ana-card mr" data-ana="review"><span class="cal"><i>${esc(last.short.toUpperCase())}</i></span><span class="mr-t"><small>${esc(last.label)}</small><b>Du hast <span class="num">${money(last.out)}</span> ausgegeben</b>
+      ${prev.out?(Math.abs(last.out-prev.out)<100?`<small>etwa so viel wie im ${esc(prev.label)}</small>`:`<small class="${last.out>prev.out?"up":"down"}">${last.out>prev.out?"▲":"▼"} ${money(Math.abs(last.out-prev.out))} ${last.out>prev.out?"mehr":"weniger"} als im ${esc(prev.label)}</small>`):""}</span><i class="chev">›</i></button>`;
+  // Einnahmen und Ausgaben
+  const avgCat={}; for(let i=1;i<=nAvg;i++) Object.entries(monthStats(i).byCat).forEach(([c,v])=>avgCat[c]=(avgCat[c]||0)+v/nAvg);
+  const avgList=Object.entries(avgCat).sort((a,b)=>b[1]-a[1]), avgTot=sum(avgList.map(x=>x[1]));
+  const top=avgList.slice(0,6).map(([c,v])=>({v,col:catColor(c)})); if(avgList.length>6) top.push({v:sum(avgList.slice(6).map(x=>x[1])),col:"#c7c7cc"});
+  const rows=Array.from({length:6},(_,i)=>monthStats(5-i)).map(m=>({label:m.short,in:m.inc,out:m.out,m}));
+  const done=rows.slice(0,5).filter(r=>r.m.n), minus=done.filter(r=>r.out>r.in).length;
+  const cur=monthStats(0), dim=new Date().getDate(), dTot=new Date(new Date().getFullYear(),new Date().getMonth()+1,0).getDate(), proj=Math.round(cur.out/dim*dTot);
+  h+=`<div class="sec-head"><h2>Einnahmen und Ausgaben</h2></div>`;
+  h+=anaCard("avg","Durchschnittliche Ausgaben pro Monat",money(Math.round(avgTot)),`in den letzten ${nAvg>1?nAvg+" Monaten":"Monat"} · ${avgList.length} Kategorien`,donutSVG(top));
+  h+=anaCard("months","Deine letzten Monate",done.length?`${done.length-minus} von ${done.length}`:"–",done.length?"Monaten mehr eingenommen als ausgegeben":"noch zu wenige Daten",barsSVG(rows,[{key:"in",col:COL_IN},{key:"out",col:COL_OUT}],120,60),
+    `<span class="ana-leg"><span><i style="background:${COL_IN}"></i>Einnahmen</span><span><i style="background:${COL_OUT}"></i>Ausgaben</span></span>`);
+  h+=anaCard("spend","Ausgaben diesen Monat",money(cur.out),`<span class="${proj>avgTot?"neg":"pos"}">≈ ${money(proj)} bis Monatsende</span>${avgTot?`<br>sonst ⌀ ${money(Math.round(avgTot))}`:""}`,barsSVG(rows,[{key:"out",col:COL_OUT}],100,60,{dim:5}));
+  // eigene Analysen
+  const own=Object.entries(fin.analyses||{}).filter(([,a])=>a&&a.name);
+  if(own.length){ h+=`<div class="sec-head"><h2>Deine Analysen</h2></div>`; own.forEach(([id,a])=>{ const r=runAna(a); h+=anaCard("own:"+id,esc(a.name),r.big,r.sub,r.mini); }); }
+  h+=`<button type="button" class="ana-new" data-ananew>+ Neue Analyse erstellen</button>`;
+  // Vermögen
+  const accs=Object.values(fin.accounts||{}), tot=sum(accs.map(a=>a.balance||0));
+  if(accs.length){
+    const ws=wealthSeries(90), d30=ws.length>30?ws[ws.length-31].v:(ws[0]||{v:tot}).v, tr=tot-d30;
+    const grp=ACC_GRP.map(([n,f,col])=>({n,col,v:sum(accs.filter(f).map(a=>Math.max(0,a.balance||0)))})).filter(g=>g.v>0);
+    const liquid=sum(accs.filter(a=>["tagesgeld","spar","giro"].includes(atypeOf(a))).map(a=>Math.max(0,a.balance||0)));
+    const goal=(fin.meta&&fin.meta.emergency)||Math.round(avgTot*3/10000)*10000||300000, p=Math.min(100,pct(liquid,goal));
+    h+=`<div class="sec-head"><h2>Vermögen</h2></div>`;
+    h+=anaCard("wealth","Entwicklung deines Vermögens",money(tot),ws.length>2?`<span class="${tr>=0?"pos":"neg"}">${tr>=0?"▲":"▼"} ${money(Math.abs(tr))}</span> in ${ws.length>30?"30":ws.length-1} Tagen`:"",lineSVG(ws.map(p=>({v:p.v})),120,60));
+    h+=anaCard("dist","Verteilung deines Vermögens",money(tot),`über ${accs.length} ${accs.length===1?"Konto":"Konten"}`,donutSVG(grp.map(g=>({v:g.v,col:g.col}))));
+    h+=anaCard("emerg","Notgroschen",money(liquid),`von ${money(goal)}`,`<span class="ring">${donutSVG([{v:p,col:p>=100?"#3f9a5e":"var(--tint,var(--accent))"},{v:100-p,col:"var(--surface2)"}],76,9)}<b>${p} %</b></span>`);
+  }
+  return h;
+}
+
+/* --- eigene Analysen --- */
+function anaFilter(a){
+  const cats=new Set(a.cats||[]), merch=new Set(a.merch||[]), accs=new Set(a.accs||[]);
+  return t=>(!accs.size||accs.has(t.acc))&&(!merch.size||merch.has(merchKey(t)))&&(!cats.size||cats.has(catOfC(t)))&&(a.type==="in"?t.amount>0:a.type==="out"?t.amount<0:true);
+}
+function runAna(a){
+  const f=anaFilter(a), n=Math.max(1,Math.min(6,fullMonths()||1)), ms=Array.from({length:n+1},(_,i)=>monthStats(n-i,f));
+  const val=m=>a.type==="in"?m.inc:m.out;
+  if(a.kind==="dist"){ const by={}; ms.slice(0,n).forEach(m=>Object.entries(m.byCat).forEach(([c,v])=>by[c]=(by[c]||0)+v)); const l=Object.entries(by).sort((x,y)=>y[1]-x[1]);
+    return {big:money(sum(l.map(x=>x[1]))),sub:`letzte ${n} ${n===1?"Monat":"Monate"}${l[0]?` · meist ${esc(l[0][0])}`:""}`,mini:donutSVG(l.slice(0,6).map(([c,v])=>({v,col:catColor(c)}))),list:l,ms}; }
+  if(a.kind==="io"){ const rows=ms.map(m=>({label:m.short,in:m.inc,out:m.out})); const net=sum(ms.slice(0,n).map(m=>m.inc-m.out));
+    return {big:`${net>=0?"+":""}${money(net)}`,sub:`übrig in ${n} ${n===1?"Monat":"Monaten"}`,mini:barsSVG(rows,[{key:"in",col:COL_IN},{key:"out",col:COL_OUT}],120,60),rows,ms}; }
+  if(a.kind==="avg"){ const avg=Math.round(sum(ms.slice(0,n).map(val))/n); return {big:`⌀ ${money(avg)}`,sub:"pro Monat",mini:barsSVG(ms.map(m=>({label:m.short,v:val(m)})),[{key:"v",col:a.type==="in"?COL_IN:COL_OUT}],100,60,{dim:n}),ms}; }
+  const rows=ms.map(m=>({label:m.short,v:val(m)})), t=sum(ms.slice(0,n).map(val));
+  return {big:money(t),sub:`in ${n} ${n===1?"Monat":"Monaten"} · ${sum(ms.map(m=>m.n))} Buchungen`,mini:barsSVG(rows,[{key:"v",col:a.type==="in"?COL_IN:COL_OUT}],120,60),rows,ms};
+}
+const ANA_KIND=[["time","📊","Entwicklung über Zeit"],["dist","🍩","Verteilung der Ausgaben"],["io","⚖️","Einnahmen und Ausgaben"],["avg","⌀","Durchschnitt der letzten Monate"]];
+function anaForm(id){
+  const a=id?{...(fin.analyses||{})[id]}:{name:"",cats:[],merch:[],accs:[],type:"out",kind:"time"};
+  sheetCtx={type:"anaform",id:id||null,a};
+  const merchs=[...new Map(allTx().filter(t=>t.amount<0||a.type!=="out").map(t=>[merchKey(t),displayName(t)])).entries()].filter(([k])=>k).sort((x,y)=>x[1].localeCompare(y[1])).slice(0,300);
+  openSheet(`<h3>${id?"Analyse bearbeiten":"Neue Analyse"}</h3>
+    <div class="field"><input type="text" id="afName" maxlength="40" placeholder="Name der Analyse, z.B. Essen gehen" value="${esc(a.name||"")}"></div>
+    <div class="field"><span class="flabel">Kategorien</span><div class="chips" id="afCats">${catList().map(c=>`<button type="button" class="chip" data-afcat="${esc(c)}" aria-pressed="${(a.cats||[]).includes(c)}"><span class="dot" style="background:${catColor(c)}"></span>${esc(c)}</button>`).join("")}</div><p class="note">Nichts gewählt = alle Kategorien</p></div>
+    <div class="field"><span class="flabel">Empfänger</span><input type="search" id="afMq" placeholder="Empfänger suchen" autocomplete="off"><div class="chips af-m" id="afMerch">${merchs.map(([k,n])=>`<button type="button" class="chip" data-afm="${esc(k)}" aria-pressed="${(a.merch||[]).includes(k)}">${esc(n)}</button>`).join("")}</div><p class="note">Nichts gewählt = alle Empfänger</p></div>
+    ${Object.keys(fin.accounts||{}).length>1?`<div class="field"><span class="flabel">Konten</span><div class="chips">${Object.entries(fin.accounts).map(([k,x])=>`<button type="button" class="chip" data-afacc="${esc(k)}" aria-pressed="${(a.accs||[]).includes(k)}">${esc(x.name)}</button>`).join("")}</div></div>`:""}
+    <div class="field"><span class="flabel">Typ</span><div class="adj-seg" style="grid-template-columns:repeat(3,1fr)">${[["out","Ausgaben"],["in","Einnahmen"],["all","Alle"]].map(([k,l])=>`<button type="button" data-aftype="${k}" aria-pressed="${a.type===k}">${l}</button>`).join("")}</div></div>
+    <p class="note" id="afCount"></p>
+    <div class="field"><span class="flabel">Was möchtest du analysieren?</span><div class="af-kinds">${ANA_KIND.map(([k,e,l])=>`<button type="button" class="af-k" data-afkind="${k}" aria-pressed="${a.kind===k}"><span>${e}</span>${l}</button>`).join("")}</div></div>
+    <div class="sheet-actions">${id?`<button class="del" type="button" id="afDel">Löschen</button>`:"<span></span>"}<div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="afSave">Speichern</button></div></div>`);
+  afCount();
+}
+function afCount(){ const c=$("#afCount"); if(!c||!sheetCtx||sheetCtx.type!=="anaform") return; const n=allTx().filter(t=>!t.ex&&anaFilter(sheetCtx.a)(t)).length; c.textContent=`${n} passende Buchungen`; }
+
+/* --- Detail-Bögen --- */
+function barDetail(rows,series,fmt){
+  // größeres Balkendiagramm + Tabelle; Antippen eines Monats zeigt die Werte oben
+  return `<div class="ana-big-chart" data-bars='${esc(JSON.stringify(rows.map(r=>({l:r.label,...Object.fromEntries(series.map(s=>[s.key,r[s.key]||0]))}))))}' data-series='${esc(JSON.stringify(series))}'>
+    <p class="ana-read" id="anaRead">Tippe auf einen Monat</p>${barsSVG(rows,series,320,150,{labels:true})}</div>`;
+}
+function anaSheet(id){
+  const fm=fullMonths(), nAvg=Math.max(1,Math.min(3,fm));
+  if(id==="review"){ const m=monthStats(1), p=monthStats(2), l=Object.entries(m.byCat).sort((a,b)=>b[1]-a[1]), mx=l[0]?l[0][1]:1;
+    const big=allTx().filter(t=>!t.ex&&t.amount<0&&t.date>=m.start&&t.date<=m.end&&isSpendCat(catOfC(t))).sort((a,b)=>a.amount-b.amount).slice(0,5);
+    const mer={}; allTx().forEach(t=>{ if(t.ex||t.amount>=0||t.date<m.start||t.date>m.end||!isSpendCat(catOfC(t))) return; const n=displayName(t); mer[n]=(mer[n]||0)-t.amount; });
+    sheetCtx={type:"ana"};
+    return openSheet(`<h3>${esc(m.label)} ${m.d.getFullYear()}</h3><span class="big-amt">${money(m.out)}</span><p class="note">ausgegeben${p.out?(Math.abs(m.out-p.out)<100?` · etwa so viel wie im ${esc(p.label)}`:` · ${m.out>p.out?"▲":"▼"} ${money(Math.abs(m.out-p.out))} ${m.out>p.out?"mehr":"weniger"} als im ${esc(p.label)}`):""}</p>
+      <div class="kv"><span>Einnahmen</span><b>${money(m.inc)}</b><span>Gespart / angelegt</span><b>${money(m.saved)}</b><span>Übrig</span><b style="color:${m.inc-m.out-m.saved<0?"var(--minus)":"var(--ink)"}">${money(m.inc-m.out-m.saved)}</b></div>
+      <div class="field"><span class="flabel">Kategorien</span><div class="hbars">${l.map(([c,v])=>`<p><span><i class="dot" style="background:${catColor(c)}"></i>${esc(c)}</span><b class="num">${money(v)}</b><em><i style="width:${(v/mx*100).toFixed(1)}%;background:${catColor(c)}"></i></em></p>`).join("")||`<p class="note">Keine Ausgaben.</p>`}</div></div>
+      <div class="field"><span class="flabel">Wo am meisten</span><div class="pay-list">${Object.entries(mer).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([n,v])=>`<p class="pay-r"><span>${esc(n)}</span><b class="num">${money(v)}</b></p>`).join("")}</div></div>
+      <div class="field"><span class="flabel">Größte Ausgaben</span><ul class="tx-card">${big.map(t=>txRow(t,true)).join("")}</ul></div>`); }
+  if(id==="avg"){ const avg={}; for(let i=1;i<=nAvg;i++) Object.entries(monthStats(i).byCat).forEach(([c,v])=>avg[c]=(avg[c]||0)+v/nAvg); const l=Object.entries(avg).sort((a,b)=>b[1]-a[1]), t=sum(l.map(x=>x[1])), mx=l[0]?l[0][1]:1;
+    sheetCtx={type:"ana"};
+    return openSheet(`<h3>Durchschnitt pro Monat</h3><div class="ana-donut">${donutSVG(l.map(([c,v])=>({v,col:catColor(c)})),150,18)}<span><b class="num">${money(Math.round(t))}</b><small>pro Monat</small></span></div>
+      <p class="note" style="text-align:center">aus den letzten ${nAvg>1?nAvg+" abgeschlossenen Monaten":"abgeschlossenen Monat"}</p>
+      <div class="hbars">${l.map(([c,v])=>`<p><span><i class="dot" style="background:${catColor(c)}"></i>${esc(c)}</span><b class="num">${money(Math.round(v))} <small>${pct(v,t)} %</small></b><em><i style="width:${(v/mx*100).toFixed(1)}%;background:${catColor(c)}"></i></em></p>`).join("")}</div>`); }
+  if(id==="months"||id==="spend"){ const rows=Array.from({length:12},(_,i)=>monthStats(11-i)).filter((m,i,a)=>m.n||i===a.length-1).map(m=>({label:m.short,in:m.inc,out:m.out,m}));
+    const ser=id==="spend"?[{key:"out",col:COL_OUT,n:"Ausgaben"}]:[{key:"in",col:COL_IN,n:"Einnahmen"},{key:"out",col:COL_OUT,n:"Ausgaben"}];
+    sheetCtx={type:"ana"};
+    return openSheet(`<h3>${id==="spend"?"Ausgaben":"Deine letzten Monate"}</h3>${ser.length>1?`<span class="ana-leg"><span><i style="background:${COL_IN}"></i>Einnahmen</span><span><i style="background:${COL_OUT}"></i>Ausgaben</span></span>`:""}
+      ${barDetail(rows,ser)}
+      <table class="ana-tab"><thead><tr><th>Monat</th>${ser.length>1?"<th>Ein</th>":""}<th>Aus</th>${ser.length>1?"<th>Übrig</th>":""}</tr></thead><tbody>${rows.slice().reverse().map(r=>`<tr><td>${esc(r.m.label)}</td>${ser.length>1?`<td class="num">${money(r.in)}</td>`:""}<td class="num">${money(r.out)}</td>${ser.length>1?`<td class="num" style="color:${r.in-r.out<0?"var(--minus)":"var(--plus)"}">${money(r.in-r.out)}</td>`:""}</tr>`).join("")}</tbody></table>`); }
+  if(id==="wealth"){ sheetCtx={type:"ana",range:sheetCtx&&sheetCtx.range||90}; const days=sheetCtx.range, ws=wealthSeries(days), tot=ws.length?ws[ws.length-1].v:0, tr=ws.length?tot-ws[0].v:0;
+    return openSheet(`<h3>Entwicklung deines Vermögens</h3><span class="big-amt" id="wRead">${money(tot)}</span><p class="note" id="wDate"><span class="${tr>=0?"pos":"neg"}">${tr>=0?"▲":"▼"} ${money(Math.abs(tr))}</span> seit ${ws.length?fromIso(ws[0].d).toLocaleDateString("de-DE"):"–"}</p>
+      <div class="adj-seg" style="grid-template-columns:repeat(4,1fr)">${[[30,"1 M"],[90,"3 M"],[180,"6 M"],[365,"1 J"]].map(([d,l])=>`<button type="button" data-wrange="${d}" aria-pressed="${days===d}">${l}</button>`).join("")}</div>
+      <div class="ana-line" data-pts='${esc(JSON.stringify(ws.map(p=>[p.d,p.v])))}'>${lineSVG(ws,320,170,undefined,{id:"wSvg"})}</div>
+      <p class="note">Berechnet aus deinen heutigen Kontoständen und den Umsätzen davor. Konten ohne Umsätze (z.B. Depots) zählen mit ihrem heutigen Stand.</p>`); }
+  if(id==="dist"){ const accs=Object.values(fin.accounts||{}), tot=sum(accs.map(a=>Math.max(0,a.balance||0)));
+    const grp=ACC_GRP.map(([n,f,col])=>({n,col,list:accs.filter(f),v:sum(accs.filter(f).map(a=>Math.max(0,a.balance||0)))})).filter(g=>g.list.length);
+    sheetCtx={type:"ana"};
+    return openSheet(`<h3>Verteilung deines Vermögens</h3><div class="ana-donut">${donutSVG(grp.map(g=>({v:g.v,col:g.col})),150,18)}<span><b class="num">${money(tot)}</b><small>${accs.length} Konten</small></span></div>
+      ${grp.map(g=>`<div class="field"><span class="flabel"><i class="dot" style="background:${g.col}"></i> ${esc(g.n)} · ${pct(g.v,tot)} %</span><div class="pay-list">${g.list.sort((a,b)=>(b.balance||0)-(a.balance||0)).map(a=>`<p class="pay-r"><span>${esc(a.name)}</span><b class="num">${money(a.balance||0)}</b></p>`).join("")}</div></div>`).join("")}`); }
+  if(id==="emerg"){ const accs=Object.values(fin.accounts||{}), liquid=sum(accs.filter(a=>["tagesgeld","spar","giro"].includes(atypeOf(a))).map(a=>Math.max(0,a.balance||0)));
+    const avg=(()=>{ let s=0; for(let i=1;i<=nAvg;i++) s+=monthStats(i).out; return s/nAvg; })(), goal=(fin.meta&&fin.meta.emergency)||Math.round(avg*3/10000)*10000||300000;
+    sheetCtx={type:"emerg"};
+    return openSheet(`<h3>Notgroschen</h3><span class="big-amt">${money(liquid)}</span><p class="note">von ${money(goal)} · ${Math.min(100,pct(liquid,goal))} %</p>
+      <p class="note">Geld, an das du sofort kommst (Girokonten, Tagesgeld, Sparkonten) – ohne Depots. Empfohlen sind 3 bis 6 Monatsausgaben, bei dir etwa ${money(Math.round(avg*3))} bis ${money(Math.round(avg*6))}.</p>
+      <div class="field"><span class="flabel">Dein Ziel</span><label class="amount"><input id="emGoal" inputmode="decimal" value="${(goal/100).toFixed(0)}"><span>€</span></label>
+        <div class="chips">${[3,6].map(k=>`<button type="button" class="chip" data-emk="${Math.round(avg*k/10000)*100}">${k} Monatsausgaben</button>`).join("")}</div></div>
+      <div class="sheet-actions"><span></span><div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="emSave">Speichern</button></div></div>`); }
+  if(id.startsWith("own:")){ const aid=id.slice(4), a=(fin.analyses||{})[aid]; if(!a) return; const r=runAna(a); sheetCtx={type:"ana"};
+    let body="";
+    if(a.kind==="dist"){ const t=sum(r.list.map(x=>x[1])), mx=r.list[0]?r.list[0][1]:1; body=`<div class="ana-donut">${donutSVG(r.list.map(([c,v])=>({v,col:catColor(c)})),150,18)}<span><b class="num">${money(t)}</b></span></div><div class="hbars">${r.list.map(([c,v])=>`<p><span><i class="dot" style="background:${catColor(c)}"></i>${esc(c)}</span><b class="num">${money(v)} <small>${pct(v,t)} %</small></b><em><i style="width:${(v/mx*100).toFixed(1)}%;background:${catColor(c)}"></i></em></p>`).join("")}</div>`; }
+    else if(a.kind==="io") body=`<span class="ana-leg"><span><i style="background:${COL_IN}"></i>Einnahmen</span><span><i style="background:${COL_OUT}"></i>Ausgaben</span></span>${barDetail(r.rows,[{key:"in",col:COL_IN,n:"Einnahmen"},{key:"out",col:COL_OUT,n:"Ausgaben"}])}`;
+    else body=barDetail(r.ms.map(m=>({label:m.short,v:a.type==="in"?m.inc:m.out})),[{key:"v",col:a.type==="in"?COL_IN:COL_OUT,n:a.type==="in"?"Einnahmen":"Ausgaben"}]);
+    const f=anaFilter(a), list=allTx().filter(t=>!t.ex&&f(t)).sort((x,y)=>y.date.localeCompare(x.date)).slice(0,30);
+    return openSheet(`<h3>${esc(a.name)}</h3><span class="big-amt">${r.big}</span><p class="note">${r.sub}</p>${body}
+      <div class="field"><span class="flabel">Letzte Buchungen</span><ul class="tx-card">${list.map(t=>txRow(t,true)).join("")||`<p class="note">Keine passenden Buchungen.</p>`}</ul></div>
+      <div class="sheet-actions"><span></span><div class="right"><button class="btn" type="button" data-anaedit="${esc(aid)}">Bearbeiten</button></div></div>`); }
+}
+
+/* --- Frage an Claude: kurze Zusammenfassung der Finanzen (keine IBAN, keine Kontonummern) --- */
+function finSummary(){
+  const months=Array.from({length:6},(_,i)=>monthStats(i)).map(m=>({monat:`${m.label} ${m.d.getFullYear()}`,ausgaben:+(m.out/100).toFixed(2),einnahmen:+(m.inc/100).toFixed(2),gespart:+(m.saved/100).toFixed(2),
+    kategorien:Object.fromEntries(Object.entries(m.byCat).sort((a,b)=>b[1]-a[1]).map(([c,v])=>[c,+(v/100).toFixed(2)]))}));
+  const since=monthRange(5).start, mer={}; allTx().forEach(t=>{ if(t.ex||t.date<since) return; const n=displayName(t); const o=mer[n]||(mer[n]={n,c:catOfC(t),sum:0,k:0}); o.sum+=t.amount; o.k++; });
+  const tx=allTx().filter(t=>!t.ex&&t.date>=monthRange(2).start).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,250).map(t=>`${t.date} ${displayName(t)} ${(t.amount/100).toFixed(2)} ${catOfC(t)}${t.note?" ("+t.note+")":""}`);
+  return { heute:iso(new Date()), konten:Object.values(fin.accounts||{}).map(a=>({name:a.name,art:ATYPES[atypeOf(a)][0],stand:+((a.balance||0)/100).toFixed(2)})),
+    monate:months, haendler:Object.values(mer).sort((a,b)=>a.sum-b.sum).slice(0,60).map(o=>`${o.n} (${o.c}): ${(o.sum/100).toFixed(2)} € in ${o.k} Buchungen`),
+    vertraege:contracts().filter(c=>c.sure).map(c=>`${c.name}: ${(c.avg/100).toFixed(2)} € ${RLABEL[c.every]}`),
+    budgets:Object.fromEntries(Object.entries(fin.budgets||{}).map(([c,v])=>[c,+(v/100).toFixed(2)])), umsaetze:tx };
+}
+let askBusy=false;
+async function askClaude(q){
+  q=String(q||"").trim(); if(!q||askBusy) return; askBusy=true; sheetCtx={type:"ask"};
+  openSheet(`<h3>✦ ${esc(q)}</h3><div class="ask-ans" id="askAns"><span class="ask-wait"><i></i><i></i><i></i></span> Claude schaut sich deine Umsätze an …</div>`);
+  try{ const d=await api({mode:"fin-ask",question:q,data:finSummary()}); const el=$("#askAns"); if(el) el.innerHTML=mdLite(d.answer||"Keine Antwort."); }
+  catch(e){ const el=$("#askAns"); if(el) el.innerHTML=`<p class="note">${/Unbekannte Anfrage/.test(e.message||"")?"Dafür braucht dein Helfer (Cloudflare) noch das Update. Danach kannst du hier alles fragen.":esc(e.message||"Das hat nicht geklappt.")}</p>`; }
+  askBusy=false;
+}
+// sehr einfaches Markdown: **fett**, Listen, Absätze
+const mdLite=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").split(/\n{2,}/).map(p=>/^\s*[-•] /m.test(p)?`<ul>${p.split("\n").filter(l=>l.trim()).map(l=>`<li>${l.replace(/^\s*[-•]\s*/,"")}</li>`).join("")}</ul>`:`<p>${p.replace(/\n/g,"<br>")}</p>`).join("");
+
+document.addEventListener("submit",e=>{ if(e.target.id!=="askF") return; e.preventDefault(); askClaude($("#askQ").value); });
+document.addEventListener("keydown",e=>{ if(e.target.id==="askQ"&&e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); askClaude(e.target.value); } });
+document.addEventListener("input",e=>{ if(e.target.id==="afMq"){ const q=e.target.value.toLowerCase(); document.querySelectorAll("#afMerch [data-afm]").forEach(b=>b.hidden=!!q&&!b.textContent.toLowerCase().includes(q)&&b.getAttribute("aria-pressed")!=="true"); }
+  if(e.target.id==="emGoal") document.querySelectorAll("[data-emk]").forEach(b=>b.setAttribute("aria-pressed","false")); });
+document.addEventListener("click",e=>{
+  const t=e.target;
+  const q=t.closest("[data-ask]"); if(q){ askClaude(q.dataset.ask); return; }
+  const an=t.closest("[data-ana]"); if(an){ if(window.OursHaptic) OursHaptic(); sheetCtx=null; anaSheet(an.dataset.ana); return; }
+  if(t.closest("[data-ananew]")) return anaForm(null);
+  const ae=t.closest("[data-anaedit]"); if(ae) return anaForm(ae.dataset.anaedit);
+  const wr=t.closest("[data-wrange]"); if(wr){ sheetCtx={type:"ana",range:+wr.dataset.wrange}; anaSheet("wealth"); return; }
+  const ek=t.closest("[data-emk]"); if(ek){ $("#emGoal").value=ek.dataset.emk; document.querySelectorAll("[data-emk]").forEach(b=>b.setAttribute("aria-pressed",String(b===ek))); return; }
+  if(t.closest("#emSave")){ const v=parseMoney($("#emGoal").value); fin.meta=fin.meta||{}; fin.meta.emergency=v||null; finRef("meta/emergency").set(v||null).catch(showErr); closeSheet(); render(); return; }
+  if(sheetCtx&&sheetCtx.type==="anaform"){ const a=sheetCtx.a, tog=(k,v)=>{ a[k]=a[k]||[]; a[k]=a[k].includes(v)?a[k].filter(x=>x!==v):[...a[k],v]; };
+    const c=t.closest("[data-afcat]"); if(c){ tog("cats",c.dataset.afcat); c.setAttribute("aria-pressed",String(a.cats.includes(c.dataset.afcat))); return afCount(); }
+    const m=t.closest("[data-afm]"); if(m){ tog("merch",m.dataset.afm); m.setAttribute("aria-pressed",String(a.merch.includes(m.dataset.afm))); return afCount(); }
+    const ac=t.closest("[data-afacc]"); if(ac){ tog("accs",ac.dataset.afacc); ac.setAttribute("aria-pressed",String(a.accs.includes(ac.dataset.afacc))); return afCount(); }
+    const ty=t.closest("[data-aftype]"); if(ty){ a.type=ty.dataset.aftype; document.querySelectorAll("[data-aftype]").forEach(b=>b.setAttribute("aria-pressed",String(b===ty))); return afCount(); }
+    const k=t.closest("[data-afkind]"); if(k){ a.kind=k.dataset.afkind; document.querySelectorAll("[data-afkind]").forEach(b=>b.setAttribute("aria-pressed",String(b===k))); return; }
+    if(t.closest("#afSave")){ const name=($("#afName").value||"").trim(); if(!name){ say("Gib der Analyse einen Namen."); return; } const id=sheetCtx.id||("a"+Date.now().toString(36));
+      const v={name,cats:a.cats||[],merch:a.merch||[],accs:a.accs||[],type:a.type||"out",kind:a.kind||"time"}; fin.analyses={...(fin.analyses||{}),[id]:v}; finRef("analyses/"+id).set(v).catch(showErr); closeSheet(); render(); return; }
+    if(t.closest("#afDel")){ const id=sheetCtx.id; fin.analyses={...(fin.analyses||{})}; delete fin.analyses[id]; finRef("analyses/"+id).remove().catch(showErr); closeSheet(); render(); return; }
+  }
+});
+// Diagramme in den Bögen: Monat antippen bzw. über die Linie fahren zeigt den Wert
+document.addEventListener("pointerdown",e=>anaPoint(e)); document.addEventListener("pointermove",e=>{ if(e.buttons||e.pointerType==="mouse") anaPoint(e); });
+function anaPoint(e){
+  const bc=e.target.closest&&e.target.closest(".ana-big-chart");
+  if(bc){ const rows=JSON.parse(bc.dataset.bars), ser=JSON.parse(bc.dataset.series), svg=bc.querySelector("svg"), r=svg.getBoundingClientRect(), i=Math.max(0,Math.min(rows.length-1,Math.floor((e.clientX-r.left)/r.width*rows.length)));
+    bc.querySelector(".ana-read").innerHTML=`<b>${esc(rows[i].l)}</b> · ${ser.map(s=>`${esc(s.n||"")} <span class="num">${money(rows[i][s.key])}</span>`).join(" · ")}`;
+    return; }
+  const lc=e.target.closest&&e.target.closest(".ana-line"); if(!lc) return;
+  const pts=JSON.parse(lc.dataset.pts), svg=lc.querySelector("svg"), r=svg.getBoundingClientRect(), i=Math.max(0,Math.min(pts.length-1,Math.round((e.clientX-r.left)/r.width*(pts.length-1))));
+  const x=i/(pts.length-1)*320, xh=svg.querySelector(".xh"); if(xh){ xh.setAttribute("x1",x); xh.setAttribute("x2",x); xh.setAttribute("visibility","visible"); }
+  const rd=$("#wRead"), dt=$("#wDate"); if(rd) rd.textContent=money(pts[i][1]); if(dt) dt.textContent=fromIso(pts[i][0]).toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"long",year:"numeric"});
+}
+
 /* ---------- Konto-Bögen ---------- */
 function accSheet(id){
   const a=fin.accounts[id]; if(!a) return; sheetCtx={type:"acc",id};
@@ -3222,10 +3512,10 @@ setInterval(()=>{ if(!document.hidden&&finLoaded) syncAll(false); },60e3);
 (()=>{ const sc=$("#list"), ptr=document.createElement("div"); ptr.className="ptr"; ptr.setAttribute("aria-hidden","true");
   ptr.innerHTML=`<span class="pi"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><small></small>`;
   sc.parentNode.insertBefore(ptr,sc); const MAX=120, GO=70, txt=ptr.querySelector("small"), ic=ptr.querySelector("svg"); let y0=null, d=0, armed=false, busy=false;
-  const label=()=>{ const w=tab==="budgets"||txView?"Umsätze":"Konten"; txt.textContent=busy?`${w} werden aktualisiert …`:armed?"Loslassen zum Aktualisieren":`Nach unten ziehen, um ${w} zu aktualisieren`; };
+  const label=()=>{ const w=tab==="budgets"||tab==="analysis"||txView?"Umsätze":"Konten"; txt.textContent=busy?`${w} werden aktualisiert …`:armed?"Loslassen zum Aktualisieren":`Nach unten ziehen, um ${w} zu aktualisieren`; };
   const show=v=>{ const off=Math.min(v,MAX)*.75; ptr.style.opacity=Math.min(1,v/40); ptr.style.transform=`translateY(${Math.min(0,off-60)}px)`; if(!busy) ic.style.transform=`rotate(${v*3}deg)`; sc.style.transform=v?`translateY(${off}px)`:""; };
   const reset=()=>{ sc.style.transition=ptr.style.transition="transform .3s,opacity .3s"; show(0); setTimeout(()=>{ sc.style.transition=ptr.style.transition=""; },320); };
-  sc.addEventListener("touchstart",e=>{ if(busy||sortMode||sc.scrollTop>0||(tab!=="overview"&&tab!=="budgets")||!Object.keys(fin.eb||{}).length) return; y0=e.touches[0].clientY; d=0; armed=false; label(); },{passive:true});
+  sc.addEventListener("touchstart",e=>{ if(busy||sortMode||sc.scrollTop>0||(tab!=="overview"&&tab!=="budgets"&&tab!=="analysis")||!Object.keys(fin.eb||{}).length) return; y0=e.touches[0].clientY; d=0; armed=false; label(); },{passive:true});
   sc.addEventListener("touchmove",e=>{ if(y0==null) return; const dy=e.touches[0].clientY-y0; if(dy<=0||sc.scrollTop>0){ if(d){ d=0; show(0); } return; }
     e.preventDefault(); d=dy*.55; show(d); if(!armed&&d>=GO){ armed=true; label(); if(window.OursHaptic) OursHaptic(); } else if(armed&&d<GO){ armed=false; label(); } },{passive:false});
   sc.addEventListener("touchend",async()=>{ if(y0==null) return; y0=null;
@@ -3286,7 +3576,7 @@ Auth.start(firebaseConfig,"budget",(r,info)=>{
   if(!root){ $("#count").textContent="Keine Verbindung"; $("#status").textContent="Die Datenbank konnte nicht geladen werden. Prüf die Internetverbindung und lade die Seite neu."; return; }
   root.child("cats").on("value",s=>{ customCats=s.val()||{}; if(tab==="budgets") render(); },()=>{});
   if(myUid){ let first=true;
-    finRef().on("value",s=>{ finLoaded=true; const v=s.val()||{}; fin={accounts:v.accounts||{},tx:v.tx||{},eb:v.eb||{},meta:v.meta||{},rules:v.rules||{},alias:v.alias||{},aicat:v.aicat||{},ai:v.ai||{},budgets:v.budgets||{},budgetHist:v.budgetHist||{},adj:v.adj||{},contracts:v.contracts||{}};
+    finRef().on("value",s=>{ finLoaded=true; const v=s.val()||{}; fin={accounts:v.accounts||{},tx:v.tx||{},eb:v.eb||{},meta:v.meta||{},rules:v.rules||{},alias:v.alias||{},aicat:v.aicat||{},ai:v.ai||{},budgets:v.budgets||{},budgetHist:v.budgetHist||{},adj:v.adj||{},contracts:v.contracts||{},analyses:v.analyses||{}};
       { const m=fin.meta; if(m.periodDay>1&&!m.periodSince){ const s0=periodStart(); m.periodSince=iso(new Date(s0.getFullYear(),s0.getMonth(),1)); finRef("meta/periodSince").set(m.periodSince).catch(()=>{}); } }
       if(!document.querySelector("#sheetModal:not([hidden]) input:focus")) render();
       if(first){ first=false; if(ebBack) finishBank();
