@@ -2760,9 +2760,14 @@ const RHY=[["week",6,8,"wöchentlich"],["month",26,35,"monatlich"],["quarter",84
 const PER_M={week:52/12,month:1,quarter:1/3,half:1/6,year:1/12}, STEP_M={month:1,quarter:3,half:6,year:12};
 const RLABEL=Object.fromEntries(RHY.map(r=>[r[0],r[3]]));
 const CON_ICON=[[/netflix|disney|dazn|prime|sky|youtube|wow|joyn|paramount/i,"🎬"],[/spotify|apple music|deezer|audible/i,"🎵"],[/vodafone|telekom|o2|congstar|1&1|freenet|mobilcom|fonic|aldi talk/i,"📱"],[/miete|vermiet|hausverwalt|wohnungs/i,"🏠"],
-  [/versicherung|allianz|huk|axa|ergo|devk|debeka|krankenk|signal iduna|generali/i,"🛡️"],[/fitx|mcfit|fitness|urban sports|gym|clever fit/i,"💪"],[/strom|gas|stadtwerke|vattenfall|eon|enbw|energie/i,"⚡"],[/icloud|apple|google|dropbox|microsoft|adobe|chatgpt|openai/i,"☁️"],[/sparplan|etf|depot|trade republic|scalable/i,"📈"],[/rundfunk|ard zdf/i,"📺"]];
+  [/versicherung|allianz|huk|axa|ergo|devk|debeka|krankenk|signal iduna|generali/i,"🛡️"],[/fitx|mcfit|fitness|urban sports|gym|clever fit/i,"💪"],[/strom|gas|stadtwerke|vattenfall|eon|enbw|energie/i,"⚡"],[/icloud|apple|google|dropbox|microsoft|adobe|chatgpt|openai/i,"☁️"],[/sparplan|etf|depot|trade republic|scalable/i,"📈"],[/rundfunk|ard zdf/i,"📺"],[/deutschlandticket|d-ticket|bahncard|db vertrieb|abo-?ticket|jobticket|semesterticket/i,"🚆"]];
 const conIcon=n=>{ for(const [re,e] of CON_ICON) if(re.test(n)) return e; return "🔁"; };
 const SURE_CATS=new Set(["Medien & Abos","Versicherung","Wohnen","Sparen & Investieren"]);
+// Alltag (Einkaufen, Essen, Tanken …) ist nie ein Vertrag, nur weil er oft vorkommt
+const EVERYDAY=new Set(["Lebensmittel","Essen gehen","Shopping","Bargeld","Mobilität","Freizeit","Gesundheit","Bildung","Gebühren & Zinsen"]);
+const CON_WORD=/\b(abo|abonnement|mitgliedsbeitrag|monatsbeitrag|beitrag|mitglied\w*|vertrag|vertragsnr|kundennr|rate|tarif|lizenz|subscription|membership|deutschlandticket|d-ticket|bahncard|jobticket|abschlag)\b/i;
+const CON_DEBIT=/mandat|glaeubiger|gläubiger|\bcred\b|\bmref\b|sepa-?lastschrift|dauerauftrag/i, CON_MANDATE=/mandat|glaeubiger|gläubiger|\bcred\b|\bmref\b/i;
+const CON_CARD=/kartenzahlung|girocard|debitk|\bvisa\b|mastercard|apple ?pay|google ?pay|\bpos\b|\bec-|kartenumsatz|kontaktlos/i;
 const addStep=(d,every,n=1)=>{ const x=new Date(d); if(every==="week") x.setDate(x.getDate()+7*n); else x.setMonth(x.getMonth()+STEP_M[every]*n); return x; };
 let conCache=null;
 function contracts(){
@@ -2786,9 +2791,18 @@ function contracts(){
     const a1=-same[same.length-1].amount, a0=-same[same.length-2].amount;
     const avg=Math.round(same.slice(-3).reduce((a,t)=>a-t.amount,0)/Math.min(3,same.length));
     const raise=a1-a0>=50&&a1>a0*1.02?{from:a0,to:a1,date:same[same.length-1].date}:null;
-    const regular=gaps.every(x=>x>=r[1]&&x<=r[2]), exact=same.every(t=>t.amount===same[0].amount), name=displayName(same[same.length-1]);
+    const regular=gaps.filter(x=>x>=r[1]&&x<=r[2]).length>=Math.max(1,Math.ceil(gaps.length*.8)), exact=same.every(t=>t.amount===same[0].amount), name=displayName(same[same.length-1]);
     // sicher: bestätigt, oder mindestens 3 Zahlungen im festen Rhythmus und (gleicher Betrag oder typische Vertragskategorie / bekannter Anbieter)
-    const sure=!!m.ok||(!daily&&same.length>=3&&regular&&((exact&&same.length>=4)||SURE_CATS.has(cat)||conIcon(name)!=="🔁"));
+    // Hinweise: bekannter Anbieter / Vertragskategorie / Vertragswörter (stark), Lastschrift-Mandat (mittel), Kartenzahlung (spricht dagegen)
+    const txt=same.map(t=>(t.name||"")+" "+(t.text||"")).join(" "), strong=SURE_CATS.has(cat)||conIcon(name)!=="🔁"||CON_WORD.test(txt);
+    const debit=CON_DEBIT.test(txt), card=CON_CARD.test(txt)&&!debit, stable=same.length>=list.length*.8;
+    const nOk=same.length>=(r[0]==="month"||r[0]==="week"?3:2);
+    if(!m.ok){
+      if(!strong&&(EVERYDAY.has(cat)||card)) return;            // REWE, Tankstelle, Bäcker … nie fragen
+      if(!regular||!stable||!nOk) return;                        // kein fester Rhythmus oder mal so, mal so
+      if(!strong&&!exact&&!debit) return;                        // nichts deutet auf einen Vertrag hin
+    }
+    const sure=!!m.ok||(strong&&regular&&nOk)||(exact&&CON_MANDATE.test(txt)&&regular&&same.length>=4);
     out.push({key:kk,name,cat,every:r[0],avg:raise?a1:avg,perMonth:Math.round((raise?a1:avg)*PER_M[r[0]]),last,next,n:same.length,txs:same.slice().reverse(),meta:m,auto:true,raise,sure});
   });
   Object.entries(meta).forEach(([key,c])=>{ if(!c||!c.manual) return; let next=c.next?fromIso(c.next):null; if(next) while(next<today) next=addStep(next,c.every||"month");
