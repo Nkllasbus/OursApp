@@ -232,9 +232,13 @@ header{border-bottom:0!important}
 .acc-list[hidden]{display:none}
 /* Zum Aktualisieren ziehen */
 .panel{position:relative}
-.ptr{position:absolute;left:50%;top:0;z-index:5;width:34px;height:34px;border-radius:50%;background:var(--surface);box-shadow:0 2px 8px rgba(0,0,0,.12);display:grid;place-items:center;color:var(--tint,var(--accent));opacity:0;transform:translate(-50%,-44px);pointer-events:none}
-.ptr svg{width:20px;height:20px}
+.ptr{position:absolute;left:0;right:0;top:0;z-index:0;display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:10px;color:var(--muted);opacity:0;pointer-events:none}
+.ptr .pi{width:30px;height:30px;color:var(--tint,var(--accent));display:grid;place-items:center}
+.ptr svg{width:24px;height:24px}
+.ptr small{font-size:.78rem;font-weight:500}
 .ptr.spin svg{animation:ptrSpin .8s linear infinite}
+#list{position:relative;z-index:1}
+.last-upd{text-align:center;color:var(--muted);font-size:.75rem;margin:14px 0 4px}
 @keyframes ptrSpin{to{transform:rotate(360deg)}}
 .acc-grp{display:flex;flex-direction:column;gap:8px}
 .acc-gh{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 4px}
@@ -2137,6 +2141,8 @@ const SOON_TXT={contracts:["📄","Verträge","Hier kommen deine Verträge und A
 let collapsed={}; try{ collapsed=JSON.parse(localStorage.getItem("budget.collapsed")||"{}")||{}; }catch(e){}
 
 /* ---------- Anzeige: Konten ---------- */
+const updLabel=t=>{ const d=new Date(t), x=new Date(t); x.setHours(0,0,0,0); const n=Math.round((new Date().setHours(0,0,0,0)-x)/864e5), hm=d.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
+  return (n===0?"heute":n===1?"gestern":d.toLocaleDateString("de-DE",{day:"numeric",month:"numeric",year:"numeric"}))+` um ${hm} Uhr`; };
 function render(){
   $("#fab").hidden=tab!=="overview";
   if(tab!=="overview"){ const [ic,t,txt]=SOON_TXT[tab]||["✨",tab,""]; $("#count").textContent=t;
@@ -2146,8 +2152,8 @@ function render(){
   let h="";
   Object.values(fin.eb||{}).forEach(s=>{ const d=s.validUntil?(new Date(s.validUntil)-Date.now())/864e5:999; if(d<14) h+=`<div class="warnbox">⚠️ <span>Die Freigabe für <b>${esc(s.bank||"deine Bank")}</b> ${d<0?"ist abgelaufen":`läuft in ${Math.max(0,Math.ceil(d))} Tagen ab`}.</span><button class="btn" type="button" data-renew="${esc(s.bank||"")}">Erneuern</button></div>`; });
   if(accs.length){
-    const sessions=Object.keys(fin.eb||{}).length, last=Math.max(0,...accs.map(a=>a.syncAt||0));
-    h+=`<div class="hero"><div class="hero-row"><span class="lbl">Gesamtsaldo</span>${sessions?`<button class="sync${syncing?" spin":""}" type="button" id="syncBtn"${syncing?" disabled":""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18 3v4h-4M6 21v-4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${syncing?"Lädt …":ago(last)}</button>`:""}</div>
+    const last=Math.max(0,...accs.map(a=>a.syncAt||0));
+    h+=`<div class="hero"><div class="hero-row"><span class="lbl">Gesamtsaldo</span></div>
       <span class="total num" style="color:${total>=0?"var(--ink)":"var(--minus)"}">${money(total)}</span>
     </div>`;
       const grp=(title,list,gid)=>{ if(!list.length) return ""; const sum=list.reduce((x,a)=>x+(a.balance||0),0), open=!collapsed[gid];
@@ -2155,6 +2161,7 @@ function render(){
           return `<button type="button" class="acc-row" data-acc="${esc(a.id)}"><span class="logo-wrap${OursBank.busyAccs.has(a.id)?" loading":""}">${bankLogo(a)}</span><span class="m"><b>${esc(a.name)}</b><small>${esc([a.bank,ATYPES[t][0],a.iban?maskIban(a.iban):""].filter(Boolean).join(" · "))}</small></span><span class="v" style="color:${(a.balance||0)<0?"var(--minus)":"var(--ink)"}">${a.balance!=null?money(a.balance):"–"}</span><i class="chev">›</i></button>`; }).join("")}</div></div>`; };
       h+=grp("Tägliche Konten",accs.filter(a=>!ATYPES[atypeOf(a)][1]),"daily")+grp("Sparkonten",accs.filter(a=>ATYPES[atypeOf(a)][1]),"save");
       h+=`<div class="acc-list"><button type="button" class="acc-row add" data-fab="bank">+ Konto hinzufügen</button></div>`;
+      if(last) h+=`<p class="last-upd">Zuletzt aktualisiert: ${esc(updLabel(last))}</p>`;
   } else {
     h+=`<div class="hero"><span class="lbl">Deine Konten</span><p class="hint" style="font-size:.9rem;color:var(--ink)">Verbinde dein Bankkonto oder leg ein Konto manuell an.</p>
       <div class="fchips"><button class="btn primary" type="button" data-fab="bank">🏦 Konto verbinden</button><button class="btn" type="button" data-fab="manualacc">✏️ Manuell anlegen</button></div>
@@ -2268,15 +2275,17 @@ async function syncAll(manual){
 // solange die Seite offen und sichtbar ist: jede Minute aktualisieren
 setInterval(()=>{ if(!document.hidden&&finLoaded) syncAll(false); },60e3);
 // Zum Aktualisieren nach unten ziehen (wie in vielen Apps): oben am Anfang der Liste ziehen, loslassen ab 70 px
-(()=>{ const sc=$("#list"), ptr=document.createElement("div"); ptr.className="ptr"; ptr.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  sc.parentNode.insertBefore(ptr,sc); const MAX=110, GO=70; let y0=null, d=0, armed=false, busy=false;
-  const show=v=>{ ptr.style.transform=`translate(-50%,${Math.min(v,MAX)-44}px) rotate(${v*3}deg)`; ptr.style.opacity=Math.min(1,v/GO); sc.style.transform=v?`translateY(${Math.min(v,MAX)*.6}px)`:""; };
+(()=>{ const sc=$("#list"), ptr=document.createElement("div"); ptr.className="ptr"; ptr.setAttribute("aria-hidden","true");
+  ptr.innerHTML=`<span class="pi"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><small></small>`;
+  sc.parentNode.insertBefore(ptr,sc); const MAX=120, GO=70, txt=ptr.querySelector("small"), ic=ptr.querySelector("svg"); let y0=null, d=0, armed=false, busy=false;
+  const label=()=>{ txt.textContent=busy?"Konten werden aktualisiert …":armed?"Loslassen zum Aktualisieren":"Nach unten ziehen, um Konten zu aktualisieren"; };
+  const show=v=>{ const off=Math.min(v,MAX)*.75; ptr.style.opacity=Math.min(1,v/40); ptr.style.transform=`translateY(${Math.min(0,off-60)}px)`; if(!busy) ic.style.transform=`rotate(${v*3}deg)`; sc.style.transform=v?`translateY(${off}px)`:""; };
   const reset=()=>{ sc.style.transition=ptr.style.transition="transform .3s,opacity .3s"; show(0); setTimeout(()=>{ sc.style.transition=ptr.style.transition=""; },320); };
-  sc.addEventListener("touchstart",e=>{ if(busy||sc.scrollTop>0||tab!=="overview"||!Object.keys(fin.eb||{}).length) return; y0=e.touches[0].clientY; d=0; armed=false; },{passive:true});
+  sc.addEventListener("touchstart",e=>{ if(busy||sc.scrollTop>0||tab!=="overview"||!Object.keys(fin.eb||{}).length) return; y0=e.touches[0].clientY; d=0; armed=false; label(); },{passive:true});
   sc.addEventListener("touchmove",e=>{ if(y0==null) return; const dy=e.touches[0].clientY-y0; if(dy<=0||sc.scrollTop>0){ if(d){ d=0; show(0); } return; }
-    e.preventDefault(); d=dy*.55; show(d); if(!armed&&d>=GO){ armed=true; if(window.OursHaptic) OursHaptic(); } else if(armed&&d<GO) armed=false; },{passive:false});
+    e.preventDefault(); d=dy*.55; show(d); if(!armed&&d>=GO){ armed=true; label(); if(window.OursHaptic) OursHaptic(); } else if(armed&&d<GO){ armed=false; label(); } },{passive:false});
   sc.addEventListener("touchend",async()=>{ if(y0==null) return; y0=null;
-    if(!armed){ reset(); return; } armed=false; busy=true; ptr.classList.add("spin"); sc.style.transition=ptr.style.transition="transform .25s"; show(GO);
+    if(!armed){ reset(); return; } armed=false; busy=true; label(); ic.style.transform=""; ptr.classList.add("spin"); sc.style.transition=ptr.style.transition="transform .25s"; show(GO+10);
     try{ await syncAll(true); }catch(e){} busy=false; ptr.classList.remove("spin"); reset(); });
 })();
 
