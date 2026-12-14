@@ -29,7 +29,7 @@ try:
             pad = pg.evaluate("parseFloat(getComputedStyle(document.querySelector('.wrap .scroll')).paddingBottom)")
             check(f"{tag}: Inhalt läuft unter der Leiste und endet darüber", pad >= vh - bar["y"])
             check(f"{tag}: Seiten-Tab aktiv auf Haushalt", pg.get_attribute("#pgBtn", "aria-current") == "page")
-            check(f"{tag}: Chat-Zähler 3", pg.inner_text("#oursChatN") == "3" and pg.is_visible("#oursChatN"))
+            check(f"{tag}: kein Chat mehr in der Leiste", pg.locator("#oursTabs [data-tab=chat]").count() == 0)
             pg.click("#pgBtn"); pg.wait_for_timeout(300)
             check(f"{tag}: Seiten-Bogen offen", pg.is_visible("#pgMenu"))
             sb = pg.locator("#pgMenu").bounding_box()

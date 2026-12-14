@@ -357,7 +357,7 @@ header.brand .wordmark{font-weight:800}
   .fp-bio{margin:4px 0 0;font-size:15px;line-height:1.4;color:var(--ink);max-width:320px}
   .fp-bio.muted{color:var(--muted)}
   .fp-hero small{margin-top:6px;color:var(--muted);font-size:13px}
-  .fp-acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0 4px}
+  .fp-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 4px}
   .fp-act{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:#fff;border-radius:14px;padding:10px 4px 8px;color:var(--tint);font:inherit;font-size:12px;font-weight:500;text-decoration:none;cursor:pointer}
   .fp-act svg{width:22px;height:22px}
   .fp-act:disabled{color:#c4c4c7;cursor:default}
@@ -863,7 +863,6 @@ window.OursPush=(function(){
      empty:"Noch keine Reiseplanung", hint:"Leg eine Reiseplanung an und lad deine Freundin oder deinen Freund ein. Ihr plant zusammen: Packliste, Ablauf, Buchungen und Kosten.",
      keys:["trips"]},
     {type:"feed",    file:"feed.html",     label:"Feed",  color:"#2f72c4", noSpace:true},
-    {type:"chat",    file:"chat.html",     label:"Chats", color:"#2f72c4", noSpace:true},
   ];
   const CSS = `
   .auth-screen{position:fixed;inset:0;z-index:60;display:grid;place-items:center;overflow-y:auto;background:var(--page);
@@ -1104,13 +1103,13 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-233010";
+  const APP_VERSION="2026-12-14-233254";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
       const k="ours.reload."+v.v; try{ if(sessionStorage.getItem(k)) return; sessionStorage.setItem(k,"1"); }catch(e){}
-      (async()=>{ try{ if(window.caches){ const c=await caches.open("ours-v13"), here=location.pathname.split("/").pop()||"index.html";
-          await Promise.all(["home.html","rezepte.html","haushalt.html","budget.html","chat.html","gym.html","kalender.html","reise.html","feed.html"].map(f=>
+      (async()=>{ try{ if(window.caches){ const c=await caches.open("ours-v14"), here=location.pathname.split("/").pop()||"index.html";
+          await Promise.all(["home.html","rezepte.html","haushalt.html","budget.html","gym.html","kalender.html","reise.html","feed.html"].map(f=>
             fetch(f+"?v="+v.v,{cache:"no-store"}).then(r=>{ if(r.ok) return c.put(new URL(f,location.href).href,r); }).catch(()=>{}))); } }catch(e){}
         location.reload(); })();
     }).catch(()=>{}); }catch(e){}
@@ -1150,7 +1149,7 @@ window.OursPush=(function(){
     // Name der App oben in jeder Seite
     const hd=document.querySelector("header");
     if(hd && !document.getElementById("oursTabs")){
-      // Navigation unten wie bei Instagram/YouTube: Home · Feed · Seiten · Chats · Du
+      // Navigation unten: Home · Feed · Neu · Seiten · Du
       document.body.classList.add("ours-tabbed");
       const tabOn=type==="home"?"home":type==="feed"?"feed":type==="chat"?"chat":"all";
       const cur=t=>t===tabOn?' aria-current="page"':"";
@@ -1165,7 +1164,6 @@ window.OursPush=(function(){
           <a href="feed.html" class="ours-tab" data-tab="feed"${cur("feed")}>${TAB_IC.feed(tabOn==="feed")}<span>Feed</span></a>
           <button type="button" class="ours-tab ours-plus" id="newAllBtn" data-tab="new" aria-haspopup="true" aria-expanded="false" aria-controls="newMenu" aria-label="Neu erstellen"><span class="plus-c" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span></button>
           <button type="button" class="ours-tab" id="pgBtn" data-tab="all"${cur("all")} aria-haspopup="true" aria-expanded="false" aria-controls="pgMenu">${TAB_IC.all(tabOn==="all")}<span>Seiten</span></button>
-          <a href="chat.html?from=${type}" class="ours-tab" data-tab="chat"${cur("chat")}>${TAB_IC.chat(tabOn==="chat")}<span>Chats</span><span class="cb" id="oursChatN" hidden></span></a>
           <div class="ours-tab tab-me" id="tabMe" data-tab="me"><span class="tab-av" aria-hidden="true">${TAB_IC.me}</span><span>Du</span></div>
         </nav>`);
       document.body.insertAdjacentHTML("beforeend",`        <nav class="ours-sheet pg-menu" id="newMenu" hidden aria-label="Neu erstellen">
@@ -1173,7 +1171,7 @@ window.OursPush=(function(){
           <div class="pg-grid">${NEW.map(n=>`<a href="${n.href}" class="pg-tile" style="--c:${n.color}"><span class="pg-ic" aria-hidden="true">${n.ic}</span><b>${n.label}</b></a>`).join("")}</div>
         </nav>
         <nav class="ours-sheet pg-menu" id="pgMenu" hidden aria-label="Alle Seiten">
-          ${PT?`<div class="pg-grid pg-quick">${[["home.html","Home","home","#2f72c4"],["feed.html","Feed","feed","#c25a86"],["chat.html?from="+type,"Chats","chat","#3f9a5e"]].map(([h,l,ic,c])=>`<a href="${h}" class="pg-tile" style="--c:${c}"><span class="pg-ic" aria-hidden="true">${TAB_IC[ic](false)}</span><b>${l}</b></a>`).join("")}</div>`:""}
+          ${PT?`<div class="pg-grid pg-quick">${[["home.html","Home","home","#2f72c4"],["feed.html","Feed","feed","#c25a86"]].map(([h,l,ic,c])=>`<a href="${h}" class="pg-tile" style="--c:${c}"><span class="pg-ic" aria-hidden="true">${TAB_IC[ic](false)}</span><b>${l}</b></a>`).join("")}</div>`:""}
           <p class="sheet-t">Alle Seiten</p>
           <div class="pg-grid">
           ${GRID.map(p=>`<a href="${p.file}" class="pg-tile" data-page="${p.type}" style="--c:${p.color}"${p.type===type?' aria-current="page"':""}><span class="pg-ic" aria-hidden="true">${p.ic}</span><b>${p.label}</b></a>`).join("")}
@@ -1308,7 +1306,6 @@ window.OursPush=(function(){
           <div class="pf-who"><span id="pfBig"></span><b id="pfName"></b><small id="pfMail"></small></div>
           <div class="pf-sep"></div>
           <button type="button" data-pf="people">${IC.people}Personen bei ${esc(PAGE.label)}</button>
-          <a href="chat.html?from=${type}" class="pf-chat"${type==="chat"?' aria-current="page"':""}>${IC.chat}Chats<span class="pf-badge" id="pfChatBadge" hidden></span></a>
           <button type="button" data-pf="friends">${IC.heart}Freunde<span class="pf-badge" id="pfFriendBadge" hidden></span></button>
           <button type="button" data-pf="profile">${IC.user}Mein Profil</button>
           <button type="button" data-pf="settings">${IC.gear}Einstellungen</button>
@@ -1357,7 +1354,7 @@ window.OursPush=(function(){
           ${(window.Auth.pageSettings||[]).length||KC_KEY[type]?row("ppPageSet",IC.gear,"#8e8e93","Weitere Einstellungen"):""}
         </div>
         <p class="auth-sec">Allgemein</p>
-        <div class="st-grp">${row("ppChat",IC.chat,"#3f9a5e","Chats")}${row("ppFr",IC.heart,"#d04d66","Freunde")}${row("ppSet",IC.gear,"#8e8e93","Einstellungen")}</div>
+        <div class="st-grp">${row("ppFr",IC.heart,"#d04d66","Freunde")}${row("ppSet",IC.gear,"#8e8e93","Einstellungen")}</div>
         <div class="st-grp"><button type="button" class="st-row st-out" id="ppOut">Abmelden</button></div>`,true);
       { const hd=screen.querySelector(".auth-head"); if(hd&&!hd.querySelector(".auth-done")){ hd.insertAdjacentHTML("beforeend",'<button type="button" class="auth-done" id="ppDone">Fertig</button>'); hd.querySelector("#ppDone").onclick=hide; } }
       $a("#ppMe").onclick=()=>window.Auth.profileHandler?(hide(),window.Auth.profileHandler(user.uid)):profileView();
@@ -1367,7 +1364,6 @@ window.OursPush=(function(){
       const ow=$a("#ppOwn"); ow.oninput=ow.onchange=()=>{ const v=ow.value.toLowerCase(); OursLook.set({tint:v}); ow.previousElementSibling.style.background=v; mark(v); };
       const pe=$a("#ppPeople"); if(pe) pe.onclick=()=>peopleView();
       const ps=$a("#ppPageSet"); if(ps) ps.onclick=()=>settingsView();
-      $a("#ppChat").onclick=()=>{ location.href="chat.html?from="+type; };
       $a("#ppFr").onclick=()=>friendsView();
       $a("#ppSet").onclick=()=>settingsView();
       $a("#ppOut").onclick=()=>auth.signOut();
@@ -1739,7 +1735,6 @@ window.OursPush=(function(){
           ${pb.bio?`<p class="fp-bio">${esc(pb.bio)}</p>`:me?`<p class="fp-bio muted">Noch keine Beschreibung. Unter „Mein Profil“ kannst du ein paar Worte über dich schreiben.</p>`:""}
           <small>${me?"So sehen dich deine Freunde":f.since?`Freunde seit ${new Date(f.since).toLocaleDateString("de-DE",{month:"long",year:"numeric"})}`:""}</small></div>`;
       if(!me&&isFriend) h+=`<div class="fp-acts">
-          <a class="fp-act" href="chat.html#with-${esc(fid)}">${fpIc.msg}<span>Nachricht</span></a>
           <button type="button" class="fp-act" id="fpInv"${d&&!d.invite.length?" disabled":""}>${fpIc.inv}<span>Einladen</span></button>
           <button type="button" class="fp-act" id="fpRez"${d&&!d.recipes?" disabled":""}>${fpIc.book}<span>Rezepte</span></button>
           <button type="button" class="fp-act" id="fpMore">${fpIc.more}<span>Mehr</span></button></div>`;
@@ -1935,7 +1930,7 @@ window.OursPush=(function(){
         db.ref(`users/${u.uid}/settings`).on("value",s=>{ const v=s.val()||{};
           Object.entries(KC_KEY).forEach(([t,k])=>applyKcal(t,typeof v[k]==="boolean"?v[k]:v.kcal===true));
           if(v.theme&&window.OursTheme&&v.theme!==OursTheme.pref) OursTheme.set(v.theme,false); OursLook._load(v.look); OursPush._load(v.push); },()=>{});
-        try{ await ensureFriendCode(); watchFriends(); watchChats(); }catch(e){}
+        try{ await ensureFriendCode(); watchFriends(); }catch(e){}
         const fr=location.hash.match(/^#friend-([A-Za-z0-9]{6,12})$/);
         if(fr){ clearHash(); setTimeout(async()=>{ let r; try{ r=await sendRequest(fr[1]); }catch(e){ r={err:"Die Anfrage hat nicht geklappt."}; } friendsView(r.err||r.ok,!!r.err); },400); }
         if(PAGE.noSpace){ hide(); updateMenu(); if(!started){ started=true; cb(null,{uid:u.uid,email:u.email,name:profile.name,db}); } return; }
