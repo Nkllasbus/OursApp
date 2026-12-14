@@ -285,9 +285,33 @@ header{border-bottom:0!important}
 .ana-big-chart svg,.ana-line svg{touch-action:none;display:block}.ana-line{margin:8px 0}
 .ana-tab{width:100%;border-collapse:collapse;font-size:.88rem;margin-top:8px}.ana-tab th{text-align:right;color:var(--muted);font-weight:500;padding:4px 2px}.ana-tab th:first-child,.ana-tab td:first-child{text-align:left}
 .ana-tab td{text-align:right;padding:6px 2px;border-top:.5px solid var(--line)}
-.af-m{max-height:150px;overflow:auto;margin-top:8px}.af-m .chip[hidden]{display:none}
-.af-kinds{display:flex;flex-direction:column;gap:8px}.af-k{display:flex;align-items:center;gap:10px;border:1.5px solid var(--line);background:var(--surface);border-radius:14px;padding:12px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
-.af-k span{font-size:1.2rem;width:26px;text-align:center}.af-k[aria-pressed="true"]{border-color:var(--tint,var(--accent));background:rgba(125,20,38,.05)}
+.af-h{margin-bottom:4px}
+#sheet .af-name{width:100%;box-sizing:border-box;border:0;border-radius:14px;background:var(--surface2);padding:14px 16px;font:inherit;font-size:1.05rem;color:var(--ink);margin:6px 0 14px}
+.af-group,.af-kinds,.af-foot,.af-top,#sheet .tx-search,#sheet .af-name,.af-k{flex:none}
+.af-group{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.af-row{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:12px 16px;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
+.af-row+.af-row,.af-opt+.af-opt{border-top:.5px solid var(--line)}
+.af-row span{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}.af-row small{color:var(--muted);font-size:.8rem}
+.af-row b{color:var(--tint,var(--accent));font-weight:600;font-size:1.02rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.af-count{margin:0;padding:12px 16px;border-top:.5px solid var(--line);color:var(--muted);font-size:.88rem}
+.af-q{margin:18px 2px 10px;font-weight:700;font-size:1.05rem}
+.af-kinds{display:flex;flex-direction:column;gap:10px}
+.af-k{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;gap:8px 10px;align-items:center;border:1.5px solid var(--line);background:var(--surface);border-radius:16px;padding:14px 16px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.af-k .af-ic{grid-column:1;height:28px;display:flex;align-items:center}.af-k .af-ic svg{height:28px;width:auto}
+.af-k b{grid-column:1;font-weight:600;font-size:1rem}
+.af-radio{grid-column:2;grid-row:1/3;width:24px;height:24px;border-radius:50%;border:2px solid #c7c7cc;box-sizing:border-box}
+.af-k[aria-pressed="true"]{border-color:var(--tint,var(--accent))}
+.af-k[aria-pressed="true"] .af-radio{border:0;background:var(--tint,var(--accent)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat}
+.af-foot{display:flex;gap:10px;align-items:center;margin-top:18px}.af-save{flex:1;padding:15px!important;font-size:1.05rem!important;border-radius:999px!important}
+.af-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-bottom:10px}.af-top b{font-size:1.05rem}.af-top .tx-edit{justify-self:end}
+.af-list{margin-top:10px}
+.af-opt{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:11px 16px;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
+.af-opt[hidden]{display:none}
+.af-opt .dot{width:12px;height:12px;border-radius:50%;flex:none}
+.af-opt .ico{width:32px;height:32px;font-size:.85rem}.af-logo .blogo{width:32px;height:32px}
+.af-n{flex:1;display:flex;flex-direction:column;min-width:0}.af-n b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.af-n small{color:var(--muted);font-size:.78rem}
+.af-check{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid #c7c7cc;box-sizing:border-box}
+.af-check[aria-checked="true"]{border:0;background:var(--tint,var(--accent)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat}
 .tx-top{display:flex;margin:-4px 0 -6px}
 .tx-back{border:0;background:none;padding:4px 0;font:inherit;font-size:1rem;font-weight:600;color:var(--tint,var(--accent));cursor:pointer}
 .tx-search{display:flex;align-items:center;gap:8px;background:rgba(118,118,128,.12);border-radius:12px;padding:0 12px;height:40px;color:var(--muted)}
@@ -1484,7 +1508,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-085810";
+  const APP_VERSION="2026-12-14-091012";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -3268,24 +3292,56 @@ function runAna(a){
   const rows=ms.map(m=>({label:m.short,v:val(m)})), t=sum(ms.slice(0,n).map(val));
   return {big:money(t),sub:`in ${n} ${n===1?"Monat":"Monaten"} · ${sum(ms.map(m=>m.n))} Buchungen`,mini:barsSVG(rows,[{key:"v",col:a.type==="in"?COL_IN:COL_OUT}],120,60),rows,ms};
 }
-const ANA_KIND=[["time","📊","Entwicklung über Zeit"],["dist","🍩","Verteilung der Ausgaben"],["io","⚖️","Einnahmen und Ausgaben"],["avg","⌀","Durchschnitt der letzten Monate"]];
+// Formular wie bei Finanzguru: übersichtliche Liste (Kategorien, Empfänger, Konten, Typ) – Antippen öffnet die Auswahl im selben Bogen
+const KIND_IC={
+  time:`<svg viewBox="0 0 40 28" aria-hidden="true">${[6,12,9,20,14,18].map((h,i)=>`<rect x="${i*7}" y="${28-h}" width="5" height="${h}" rx="1.5" fill="#5a5fb0"/>`).join("")}</svg>`,
+  dist:`<svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10" fill="none" stroke="#e5e5ea" stroke-width="5"/><circle cx="14" cy="14" r="10" fill="none" stroke="#5a5fb0" stroke-width="5" stroke-dasharray="44 63" transform="rotate(-90 14 14)"/></svg>`,
+  io:`<svg viewBox="0 0 40 28" aria-hidden="true">${[[14,COL_OUT],[10,COL_IN],[18,COL_OUT],[12,COL_IN],[8,COL_OUT],[20,COL_IN]].map(([h,c],i)=>`<rect x="${i*7}" y="${28-h}" width="5" height="${h}" rx="1.5" fill="${c}"/>`).join("")}</svg>`,
+  avg:`<svg viewBox="0 0 28 28" aria-hidden="true">${[["#3f70b8",0,25],["#3a93a3",25,18],["#d08440",43,12],["#5a5fb0",55,8]].map(([c,o,l])=>`<circle cx="14" cy="14" r="10" fill="none" stroke="${c}" stroke-width="5" stroke-dasharray="${l-1.5} ${63-l+1.5}" stroke-dashoffset="${-o}" transform="rotate(-90 14 14)"/>`).join("")}</svg>`};
+const ANA_KIND=[["time","Entwicklung über Zeit"],["dist","Verteilung der Ausgaben"],["io","Einnahmen und Ausgaben"],["avg","Durchschnitt der letzten Monate"]];
+const AF_TYPE=[["all","Alle Buchungen"],["out","Nur Ausgaben"],["in","Nur Einnahmen"]];
 function anaForm(id){
-  const a=id?{...(fin.analyses||{})[id]}:{name:"",cats:[],merch:[],accs:[],type:"out",kind:"time"};
-  sheetCtx={type:"anaform",id:id||null,a};
-  const merchs=[...new Map(allTx().filter(t=>t.amount<0||a.type!=="out").map(t=>[merchKey(t),displayName(t)])).entries()].filter(([k])=>k).sort((x,y)=>x[1].localeCompare(y[1])).slice(0,300);
-  openSheet(`<h3>${id?"Analyse bearbeiten":"Neue Analyse"}</h3>
-    <div class="field"><input type="text" id="afName" maxlength="40" placeholder="Name der Analyse, z.B. Essen gehen" value="${esc(a.name||"")}"></div>
-    <div class="field"><span class="flabel">Kategorien</span><div class="chips" id="afCats">${catList().map(c=>`<button type="button" class="chip" data-afcat="${esc(c)}" aria-pressed="${(a.cats||[]).includes(c)}"><span class="dot" style="background:${catColor(c)}"></span>${esc(c)}</button>`).join("")}</div><p class="note">Nichts gewählt = alle Kategorien</p></div>
-    <div class="field"><span class="flabel">Empfänger</span><input type="search" id="afMq" placeholder="Empfänger suchen" autocomplete="off"><div class="chips af-m" id="afMerch">${merchs.map(([k,n])=>`<button type="button" class="chip" data-afm="${esc(k)}" aria-pressed="${(a.merch||[]).includes(k)}">${esc(n)}</button>`).join("")}</div><p class="note">Nichts gewählt = alle Empfänger</p></div>
-    ${Object.keys(fin.accounts||{}).length>1?`<div class="field"><span class="flabel">Konten</span><div class="chips">${Object.entries(fin.accounts).map(([k,x])=>`<button type="button" class="chip" data-afacc="${esc(k)}" aria-pressed="${(a.accs||[]).includes(k)}">${esc(x.name)}</button>`).join("")}</div></div>`:""}
-    <div class="field"><span class="flabel">Typ</span><div class="adj-seg" style="grid-template-columns:repeat(3,1fr)">${[["out","Ausgaben"],["in","Einnahmen"],["all","Alle"]].map(([k,l])=>`<button type="button" data-aftype="${k}" aria-pressed="${a.type===k}">${l}</button>`).join("")}</div></div>
-    <p class="note" id="afCount"></p>
-    <div class="field"><span class="flabel">Was möchtest du analysieren?</span><div class="af-kinds">${ANA_KIND.map(([k,e,l])=>`<button type="button" class="af-k" data-afkind="${k}" aria-pressed="${a.kind===k}"><span>${e}</span>${l}</button>`).join("")}</div></div>
-    <div class="sheet-actions">${id?`<button class="del" type="button" id="afDel">Löschen</button>`:"<span></span>"}<div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="afSave">Speichern</button></div></div>`);
-  afCount();
+  const a=id?{cats:[],merch:[],accs:[],...(fin.analyses||{})[id]}:{name:"",cats:[],merch:[],accs:[],type:"all",kind:"time"};
+  sheetCtx={type:"anaform",id:id||null,a,view:"main"}; afRender();
 }
-function afCount(){ const c=$("#afCount"); if(!c||!sheetCtx||sheetCtx.type!=="anaform") return; const n=allTx().filter(t=>!t.ex&&anaFilter(sheetCtx.a)(t)).length; c.textContent=`${n} passende Buchungen`; }
-
+// Empfänger: einer je Händler, die häufigsten zuerst, ohne leere oder kaputte Namen
+function afMerchants(){
+  const m=new Map(); allTx().forEach(t=>{ if(t.ex) return; const k=merchKey(t); if(!k) return; const o=m.get(k)||{k,n:displayName(t),t,c:0}; o.c++; m.set(k,o); });
+  return [...m.values()].filter(o=>/^[\p{L}\p{N}]/u.test(String(o.n||"").trim())).sort((x,y)=>y.c-x.c||x.n.localeCompare(y.n));
+}
+function afSummary(kind){
+  const a=sheetCtx.a;
+  if(kind==="cats"){ const l=a.cats||[]; return !l.length?"Alle Kategorien":l.length<=2?l.join(", "):`${l.length} Kategorien`; }
+  if(kind==="merch"){ const l=a.merch||[]; if(!l.length) return "Alle Empfänger"; const names=afMerchants().filter(o=>l.includes(o.k)).map(o=>o.n); return names.length<=2?names.join(", "):`${l.length} Empfänger`; }
+  if(kind==="accs"){ const l=a.accs||[]; return !l.length?"Alle Konten ausgewählt":l.length<=2?l.map(k=>(fin.accounts[k]||{}).name||"").join(", "):`${l.length} Konten`; }
+  return (AF_TYPE.find(x=>x[0]===a.type)||AF_TYPE[0])[1];
+}
+const afCountTxt=()=>{ const n=allTx().filter(t=>!t.ex&&anaFilter(sheetCtx.a)(t)).length; return `${n} passende ${n===1?"Buchung":"Buchungen"} vorhanden`; };
+function afRender(){
+  const c=sheetCtx, a=c.a;
+  if(c.view==="main"){
+    const row=(k,l)=>`<button type="button" class="af-row" data-afpick="${k}"><span><small>${l}</small><b>${esc(afSummary(k))}</b></span><i class="chev">›</i></button>`;
+    openSheet(`<h3 class="af-h">${c.id?"Analyse bearbeiten":"Neue Analyse"}</h3>
+      <input type="text" id="afName" class="af-name" maxlength="40" placeholder="Name der Analyse" value="${esc(a.name||"")}">
+      <div class="af-group">${row("cats","Kategorien")}${row("merch","Empfänger")}${Object.keys(fin.accounts||{}).length>1?row("accs","Konten"):""}${row("type","Typ")}<p class="af-count" id="afCount">${afCountTxt()}</p></div>
+      <p class="af-q">Was möchtest du analysieren?</p>
+      <div class="af-kinds">${ANA_KIND.map(([k,l])=>`<button type="button" class="af-k" data-afkind="${k}" aria-pressed="${a.kind===k}"><span class="af-ic">${KIND_IC[k]}</span><b>${l}</b><i class="af-radio" aria-hidden="true"></i></button>`).join("")}</div>
+      <div class="af-foot">${c.id?`<button class="del" type="button" id="afDel">Löschen</button>`:""}<button class="btn primary af-save" type="button" id="afSave">Speichern</button></div>`);
+    return;
+  }
+  const k=c.view, title={cats:"Kategorien",merch:"Empfänger",accs:"Konten",type:"Typ"}[k];
+  let items=[], multi=true, sel=[];
+  if(k==="cats"){ items=catList().map(x=>({id:x,n:x,ic:`<i class="dot" style="background:${catColor(x)}"></i>`})); sel=a.cats||[]; }
+  if(k==="merch"){ items=afMerchants().slice(0,250).map(o=>({id:o.k,n:o.n,ic:txLogo(o.t,catOfC(o.t)),sub:`${o.c} ${o.c===1?"Buchung":"Buchungen"}`})); sel=a.merch||[]; }
+  if(k==="accs"){ items=Object.entries(fin.accounts||{}).map(([id,x])=>({id,n:x.name,ic:`<span class="af-logo">${bankLogo(x)}</span>`,sub:[x.bank,ATYPES[atypeOf(x)][0]].filter(Boolean).join(" · ")})); sel=a.accs||[]; }
+  if(k==="type"){ items=AF_TYPE.map(([id,n])=>({id,n})); multi=false; sel=[a.type||"all"]; }
+  const allLbl={cats:"Alle Kategorien",merch:"Alle Empfänger",accs:"Alle Konten"}[k];
+  openSheet(`<div class="af-top"><button type="button" class="tx-back" data-afback>‹ Zurück</button><b>${title}</b><button type="button" class="tx-edit" data-afback>Fertig</button></div>
+    ${k==="merch"?`<label class="tx-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><input type="search" id="afMq" placeholder="Empfänger suchen" autocomplete="off"></label>`:""}
+    <div class="af-group af-list">${multi?`<button type="button" class="af-opt" data-afall><span class="af-n"><b>${allLbl}</b></span><i class="af-check" aria-checked="${!sel.length}"></i></button>`:""}
+      ${items.map(x=>`<button type="button" class="af-opt" data-afopt="${esc(x.id)}" data-afn="${esc(String(x.n).toLowerCase())}">${x.ic||""}<span class="af-n"><b>${esc(x.n)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:""}</span><i class="af-check" aria-checked="${sel.includes(x.id)}"></i></button>`).join("")}</div>
+    <p class="af-count" id="afCount" style="text-align:center">${afCountTxt()}</p>`);
+}
 /* --- Detail-Bögen --- */
 function barDetail(rows,series,fmt){
   // größeres Balkendiagramm + Tabelle; Antippen eines Monats zeigt die Werte oben
@@ -3367,7 +3423,8 @@ const mdLite=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").split(/\n{2,}/).map
 
 document.addEventListener("submit",e=>{ if(e.target.id!=="askF") return; e.preventDefault(); askClaude($("#askQ").value); });
 document.addEventListener("keydown",e=>{ if(e.target.id==="askQ"&&e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); askClaude(e.target.value); } });
-document.addEventListener("input",e=>{ if(e.target.id==="afMq"){ const q=e.target.value.toLowerCase(); document.querySelectorAll("#afMerch [data-afm]").forEach(b=>b.hidden=!!q&&!b.textContent.toLowerCase().includes(q)&&b.getAttribute("aria-pressed")!=="true"); }
+document.addEventListener("input",e=>{ if(e.target.id==="afMq"){ const q=e.target.value.toLowerCase().trim(); document.querySelectorAll("[data-afopt]").forEach(b=>b.hidden=!!q&&!b.dataset.afn.includes(q)); const al=document.querySelector("[data-afall]"); if(al) al.hidden=!!q; }
+  if(e.target.id==="afName"&&sheetCtx&&sheetCtx.type==="anaform") sheetCtx.a.name=e.target.value;
   if(e.target.id==="emGoal") document.querySelectorAll("[data-emk]").forEach(b=>b.setAttribute("aria-pressed","false")); });
 document.addEventListener("click",e=>{
   const t=e.target;
@@ -3378,15 +3435,20 @@ document.addEventListener("click",e=>{
   const wr=t.closest("[data-wrange]"); if(wr){ sheetCtx={type:"ana",range:+wr.dataset.wrange}; anaSheet("wealth"); return; }
   const ek=t.closest("[data-emk]"); if(ek){ $("#emGoal").value=ek.dataset.emk; document.querySelectorAll("[data-emk]").forEach(b=>b.setAttribute("aria-pressed",String(b===ek))); return; }
   if(t.closest("#emSave")){ const v=parseMoney($("#emGoal").value); fin.meta=fin.meta||{}; fin.meta.emergency=v||null; finRef("meta/emergency").set(v||null).catch(showErr); closeSheet(); render(); return; }
-  if(sheetCtx&&sheetCtx.type==="anaform"){ const a=sheetCtx.a, tog=(k,v)=>{ a[k]=a[k]||[]; a[k]=a[k].includes(v)?a[k].filter(x=>x!==v):[...a[k],v]; };
-    const c=t.closest("[data-afcat]"); if(c){ tog("cats",c.dataset.afcat); c.setAttribute("aria-pressed",String(a.cats.includes(c.dataset.afcat))); return afCount(); }
-    const m=t.closest("[data-afm]"); if(m){ tog("merch",m.dataset.afm); m.setAttribute("aria-pressed",String(a.merch.includes(m.dataset.afm))); return afCount(); }
-    const ac=t.closest("[data-afacc]"); if(ac){ tog("accs",ac.dataset.afacc); ac.setAttribute("aria-pressed",String(a.accs.includes(ac.dataset.afacc))); return afCount(); }
-    const ty=t.closest("[data-aftype]"); if(ty){ a.type=ty.dataset.aftype; document.querySelectorAll("[data-aftype]").forEach(b=>b.setAttribute("aria-pressed",String(b===ty))); return afCount(); }
-    const k=t.closest("[data-afkind]"); if(k){ a.kind=k.dataset.afkind; document.querySelectorAll("[data-afkind]").forEach(b=>b.setAttribute("aria-pressed",String(b===k))); return; }
-    if(t.closest("#afSave")){ const name=($("#afName").value||"").trim(); if(!name){ say("Gib der Analyse einen Namen."); return; } const id=sheetCtx.id||("a"+Date.now().toString(36));
-      const v={name,cats:a.cats||[],merch:a.merch||[],accs:a.accs||[],type:a.type||"out",kind:a.kind||"time"}; fin.analyses={...(fin.analyses||{}),[id]:v}; finRef("analyses/"+id).set(v).catch(showErr); closeSheet(); render(); return; }
-    if(t.closest("#afDel")){ const id=sheetCtx.id; fin.analyses={...(fin.analyses||{})}; delete fin.analyses[id]; finRef("analyses/"+id).remove().catch(showErr); closeSheet(); render(); return; }
+  if(sheetCtx&&sheetCtx.type==="anaform"){ const c=sheetCtx, a=c.a;
+    const pk=t.closest("[data-afpick]"); if(pk){ a.name=($("#afName")||{}).value??a.name; c.view=pk.dataset.afpick; afRender(); $("#sheet").scrollTop=0; return; }
+    if(t.closest("[data-afback]")){ c.view="main"; afRender(); return; }
+    const key={cats:"cats",merch:"merch",accs:"accs"}[c.view];
+    if(t.closest("[data-afall]")&&key){ a[key]=[]; document.querySelectorAll(".af-list .af-check").forEach(x=>x.setAttribute("aria-checked","false")); document.querySelector("[data-afall] .af-check").setAttribute("aria-checked","true"); $("#afCount").textContent=afCountTxt(); if(window.OursHaptic) OursHaptic(); return; }
+    const op=t.closest("[data-afopt]"); if(op){ const v=op.dataset.afopt;
+      if(c.view==="type"){ a.type=v; c.view="main"; afRender(); return; }
+      a[key]=a[key]||[]; a[key]=a[key].includes(v)?a[key].filter(x=>x!==v):[...a[key],v];
+      op.querySelector(".af-check").setAttribute("aria-checked",String(a[key].includes(v))); const al=document.querySelector("[data-afall] .af-check"); if(al) al.setAttribute("aria-checked",String(!a[key].length));
+      $("#afCount").textContent=afCountTxt(); if(window.OursHaptic) OursHaptic(); return; }
+    const k=t.closest("[data-afkind]"); if(k){ a.kind=k.dataset.afkind; document.querySelectorAll("[data-afkind]").forEach(b=>b.setAttribute("aria-pressed",String(b===k))); if(window.OursHaptic) OursHaptic(); return; }
+    if(t.closest("#afSave")){ const name=(($("#afName")||{}).value||a.name||"").trim(); if(!name){ say("Gib der Analyse einen Namen."); $("#afName").focus(); return; } const id=c.id||("a"+Date.now().toString(36));
+      const v={name,cats:a.cats||[],merch:a.merch||[],accs:a.accs||[],type:a.type||"all",kind:a.kind||"time"}; fin.analyses={...(fin.analyses||{}),[id]:v}; finRef("analyses/"+id).set(v).catch(showErr); closeSheet(); render(); return; }
+    if(t.closest("#afDel")){ const id=c.id; fin.analyses={...(fin.analyses||{})}; delete fin.analyses[id]; finRef("analyses/"+id).remove().catch(showErr); closeSheet(); render(); return; }
   }
 });
 // Diagramme in den Bögen: Monat antippen bzw. über die Linie fahren zeigt den Wert
