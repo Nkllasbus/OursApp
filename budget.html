@@ -1448,7 +1448,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-081135";
+  const APP_VERSION="2026-12-14-081646";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -2298,7 +2298,7 @@ const CATS=["Lebensmittel","Essen gehen","Wohnen","Mobilität","Shopping","Freiz
 const ago=t=>{ if(!t) return "noch nie"; const m=Math.round((Date.now()-t)/60000); return m<1?"gerade eben":m<60?`vor ${m} Min.`:m<1440?`vor ${Math.round(m/60)} Std.`:`vor ${Math.round(m/1440)} Tagen`; };
 const maskIban=i=>i?String(i).replace(/\s/g,"").replace(/^(.{4}).*(.{4})$/,"$1 •••• $2"):"";
 
-let fin={accounts:{},tx:{},eb:{},meta:{},contracts:{},rules:{},alias:{},aicat:{},budgets:{},budgetHist:{},adj:{}}, sheetCtx=null, myName="";
+let fin={accounts:{},tx:{},eb:{},meta:{},contracts:{},rules:{},alias:{},aicat:{},ai:{},budgets:{},budgetHist:{},adj:{}}, sheetCtx=null, myName="";
 const finRef=p=>fdb().ref(`users/${myUid}/fin${p?"/"+p:""}`);
 const openSheet=html=>{ $("#sheet").innerHTML=html; $("#sheetModal").hidden=false; };
 const closeSheet=()=>{ $("#sheetModal").hidden=true; sheetCtx=null; };
@@ -2485,7 +2485,8 @@ const KEYS=[[/\b(parkhaus|parkplatz|parkgebühr|parkgebuehr|parkschein|parkticke
   [/\bgeldautomat\b|\bbargeldauszahlung\b|\bbargeld\b/i,"Bargeld"],[/\b(restaurant|pizzeria|döner|doener|imbiss|bäckerei|baeckerei)\b/i,"Essen gehen"],[/\bsparplan\b|\bwertpapier/i,"Sparen & Investieren"]];
 const titleCase=w=>w.length<=2?w:w===w.toUpperCase()?w[0]+w.slice(1).toLowerCase():w;
 function cleanText(str,acc){
-  let x=String(str||""); const own=acc&&acc.name&&/^[A-ZÄÖÜ .\-]+$/.test(acc.name)?acc.name:"";
+  // „REWE Markt GmbH//Erlangen/DE“ → ohne Ort
+  let x=String(str||"").replace(/\/\/.*$/,""); const own=acc&&acc.name&&/^[A-ZÄÖÜ .\-]+$/.test(acc.name)?acc.name:"";
   if(own) x=x.split(own).join(" ");
   return x.replace(/sagt danke|vielen dank|danke|kartenzahlung|girocard|ec[- ]?karte|kartenumsatz|lastschrift|sepa|folgenr\.?|verfalld\.?|ref\.?|mandat|end-to-end|\bnotprovided\b/gi," ")
     .replace(/\b\d{1,2}[./-]\d{1,2}([./-]\d{2,4})?\b|\b\d{1,2}:\d{2}\b/g," ").replace(/\b[a-z]*\d[a-z\d]*\b/gi," ")
@@ -2504,7 +2505,25 @@ function merchant(t){
 }
 const keyOf=l=>String(l||"").toLowerCase().replace(/[^a-z0-9äöüß]+/g," ").trim().replace(/[.#$\[\]\/]/g,"_").slice(0,60);
 const merchKey=t=>keyOf(merchant(t).label);
-const displayName=t=>{ if(t.src==="manual"||t.src==="rec") return t.name; const k=merchKey(t); return (fin.alias&&fin.alias[k])||merchant(t).label; };
+const aiOf=k=>{ const a=fin.ai&&fin.ai[k]; return a&&a.n?a:null; };
+const displayName=t=>{ if(t.src==="manual"||t.src==="rec") return t.name; const k=merchKey(t), a=aiOf(k); return (fin.alias&&fin.alias[k])||(a&&a.n)||merchant(t).label; };
+/* Saubere Namen wie bei Finanzguru: Claude (über den Helfer, mode "fin-name") liest Empfänger + Verwendungszweck und liefert
+   Firmenname, Kategorie und Webseite fürs Logo. Einmal je Händler, gespeichert in fin.ai/<händler> = {n, c, s (sicher), d (Webseite)}. */
+let aiBusy=false;
+async function aiNames(){
+  if(aiBusy||!finLoaded) return; let pause=0; try{ pause=+localStorage.getItem("ours.ainame.pause")||0; }catch(e){} if(Date.now()<pause) return;
+  const seen=new Map(); Object.values(fin.tx||{}).forEach(t=>{ if(!t||t.src==="manual"||t.src==="rec"||!t.date) return; const k=merchKey(t); if(!k||(fin.ai&&fin.ai[k])) return;
+    const o=seen.get(k); if(!o||t.date>o.date) seen.set(k,t); });
+  const todo=[...seen.entries()]; if(!todo.length) return; aiBusy=true;
+  try{
+    for(let i=0;i<todo.length&&i<300;i+=60){
+      const part=todo.slice(i,i+60), d=await api({mode:"fin-name",cats:catList(),items:part.map(([,t])=>({name:t.name||"",text:t.text||"",amount:t.amount}))});
+      const upd={}; (d.items||[]).forEach((x,j)=>{ const k=part[j]&&part[j][0]; if(!k) return; const v={n:(x.name||"").trim()||merchant(part[j][1]).label,c:x.cat||"Sonstiges",s:!!x.sure,d:x.domain||null}; fin.ai[k]=v; upd[k]=v; });
+      if(Object.keys(upd).length){ await finRef("ai").update(upd).catch(()=>{}); resetCalc(); render(); }
+    }
+  }catch(e){ try{ localStorage.setItem("ours.ainame.pause",String(Date.now()+15*6e4)); }catch(_){} }
+  aiBusy=false;
+}
 const normName=n=>String(n||"").toLowerCase().replace(/[0-9*#/\\.,:;_-]+/g," ").replace(/\b(gmbh|ag|se|kg|ug|co|eu|de|sarl|s a r l|ltd|inc|bv|online|services?|payments?|europe|zahlung|lastschrift|sagt danke)\b/g," ").replace(/\s+/g," ").trim().split(" ").slice(0,3).join(" ");
 function autoCat(t){
   const k=merchKey(t); if(k&&fin.rules[k]) return fin.rules[k];
@@ -2517,6 +2536,7 @@ function autoCat(t){
     return "Sonstige Einnahmen"; }
   if(FEE_RE.test(s)&&(PROC.test(t.name||"")===false)&&(!t.name||/bank|sparkasse|volksbank|raiffeisen|ing\b|dkb|comdirect|commerzbank|postbank|n26|abschluss|entgelt|zins/i.test(s))) return "Gebühren & Zinsen";
   const m=merchant(t); if(m.cat) return m.cat;
+  const an=fin.ai&&fin.ai[k]; if(an&&an.s&&an.c&&an.c!=="Sonstiges"&&catList().includes(an.c)) return an.c;   // von Claude (sauberer Name), nur wenn sicher
   for(const [re,c] of KEYS) if(re.test(m.proc?(t.text||""):s)) return c;
   if(/\bumbuchung\b|\bübertrag\b|eigene[sn]? konto/i.test(s)) return "Umbuchung";
   const ai=fin.aicat&&fin.aicat[k]; if(ai&&ai!=="Sonstiges") return ai;   // von Claude, nur wenn es sich sicher war
@@ -2745,7 +2765,7 @@ const MERCH_DOM=[[/\brewe\b/i,"rewe.de"],[/\bedeka\b/i,"edeka.de"],[/\baldi\b.*s
   [/\bsixt\b/i,"sixt.de"],[/share ?now/i,"share-now.com"],[/\btier\b|\blime\b/i,"li.me"],[/\bbolt\b/i,"bolt.eu"],[/deichmann/i,"deichmann.com"],[/\bc ?& ?a\b/i,"c-and-a.com"],[/\bnike\b/i,"nike.com"],
   [/\badidas\b/i,"adidas.de"],[/\bxxxlutz\b/i,"xxxlutz.de"],[/\bpoco\b/i,"poco.de"],[/^action\b/i,"action.com"],[/\btedi\b/i,"tedi.com"],[/\bkik\b/i,"kik.de"],[/\bvinted\b/i,"vinted.de"],
   [/kleinanzeigen/i,"kleinanzeigen.de"],[/\bsparkasse\b/i,"sparkasse.de"],[/\bing\b/i,"ing.de"],[/\bdkb\b/i,"dkb.de"],[/\bn26\b/i,"n26.com"],[/\bdeka\b/i,"deka.de"]];
-const merchDomain=t=>{ const n=`${displayName(t)||""} ${t.name||""}`; const h=MERCH_DOM.find(([rx])=>rx.test(n)); return h?h[1]:null; };
+const merchDomain=t=>{ const a=aiOf(merchKey(t)); if(a&&a.d) return a.d; const n=`${displayName(t)||""} ${t.name||""}`; const h=MERCH_DOM.find(([rx])=>rx.test(n)); return h?h[1]:null; };
 function txLogo(t,c){
   const d=merchDomain(t), letter=esc((displayName(t)||c||"?").slice(0,1).toUpperCase());
   return `<span class="ico" style="background:${catColor(c)}">${letter}${d?`<img alt="" loading="lazy" referrerpolicy="no-referrer" class="fav" src="https://www.google.com/s2/favicons?domain=${d}&sz=128" data-next="https://icons.duckduckgo.com/ip3/${d}.ico" onerror="logoErr(this)">`:""}</span>`;
@@ -3156,7 +3176,7 @@ async function syncAll(manual){
   if(!r||r.skipped) return;
   render();
   if((manual||r.nNew)&&!r.limited&&!(r.errs&&r.errs.length)){ lastNew=r.nNew||0; render(); }
-  if(r.nNew) budgetPush();
+  if(r.nNew){ budgetPush(); setTimeout(aiNames,500); }
   if(r.limited&&manual) say("Die Bank erlaubt gerade keine weiteren Abrufe. Ours versucht es in 15 Minuten automatisch wieder.",9000);
   else if(r.errs&&r.errs.length&&manual) say(r.errs[0],9000);
   return r;
@@ -3231,11 +3251,11 @@ Auth.start(firebaseConfig,"budget",(r,info)=>{
   if(!root){ $("#count").textContent="Keine Verbindung"; $("#status").textContent="Die Datenbank konnte nicht geladen werden. Prüf die Internetverbindung und lade die Seite neu."; return; }
   root.child("cats").on("value",s=>{ customCats=s.val()||{}; if(tab==="budgets") render(); },()=>{});
   if(myUid){ let first=true;
-    finRef().on("value",s=>{ finLoaded=true; const v=s.val()||{}; fin={accounts:v.accounts||{},tx:v.tx||{},eb:v.eb||{},meta:v.meta||{},rules:v.rules||{},alias:v.alias||{},aicat:v.aicat||{},budgets:v.budgets||{},budgetHist:v.budgetHist||{},adj:v.adj||{},contracts:v.contracts||{}};
+    finRef().on("value",s=>{ finLoaded=true; const v=s.val()||{}; fin={accounts:v.accounts||{},tx:v.tx||{},eb:v.eb||{},meta:v.meta||{},rules:v.rules||{},alias:v.alias||{},aicat:v.aicat||{},ai:v.ai||{},budgets:v.budgets||{},budgetHist:v.budgetHist||{},adj:v.adj||{},contracts:v.contracts||{}};
       { const m=fin.meta; if(m.periodDay>1&&!m.periodSince){ const s0=periodStart(); m.periodSince=iso(new Date(s0.getFullYear(),s0.getMonth(),1)); finRef("meta/periodSince").set(m.periodSince).catch(()=>{}); } }
       if(!document.querySelector("#sheetModal:not([hidden]) input:focus")) render();
       if(first){ first=false; if(ebBack) finishBank();
-        if(!ebBack&&Date.now()-OursBank.lastTry()>20e3) setTimeout(()=>syncAll(false),300); } },err=>{ $("#count").textContent="Keine Verbindung"; showErr(err); });
+        if(!ebBack&&Date.now()-OursBank.lastTry()>20e3) setTimeout(()=>syncAll(false),300); setTimeout(aiNames,2500); } },err=>{ $("#count").textContent="Keine Verbindung"; showErr(err); });
   }
 });
 </script>

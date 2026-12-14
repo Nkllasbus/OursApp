@@ -21,6 +21,7 @@
 // - mode "fin-sync": Kontostände und Umsätze abrufen (nur lesen)
 // - mode "fin-end": Verbindung zur Bank wieder trennen
 // - mode "fin-cat": Umsätze automatisch Kategorien zuordnen (Claude)
+// - mode "fin-name": saubere Händlernamen, Kategorie und Webseite (für das Logo) je Händler (Claude)
 // - mode "fin-switch": Wechsel-Check – günstigere Tarife für einen Vertrag (Claude mit Websuche)
 // - mode "meal-swap": ein Gericht im Wochenplan neu würfeln (passt zur Woche, Einkaufsliste wird angepasst)
 // - mode "meal-plan": Wochenplan fürs Essen nach Budget, Läden und Aufwand, mit gemeinsamen Zutaten und Einkaufsliste (Claude);
@@ -752,6 +753,30 @@ Lieber "Sonstiges" als eine falsche Kategorie.`;
     const out = await callClaude(env.ANTHROPIC_API_KEY, system, items.map((x, i) => `${i + 1}. ${x.n} | ${x.o} | ${x.t} | ${(x.a / 100).toFixed(2)} €`).join("\n"), schema);
     const list = Array.isArray(out.items) ? out.items : [];
     return { cats: items.map((_, i) => (list[i] && list[i].cat) || "Sonstiges"), sure: items.map((_, i) => !!(list[i] && list[i].sure)) };
+  }
+  if (mode === "fin-name") {
+    // Saubere Händlernamen wie bei Finanzguru: aus Empfänger + Verwendungszweck den echten Firmennamen, die Kategorie und die Webseite (für das Logo)
+    if (!env.ANTHROPIC_API_KEY) throw fail(500, "Der Claude-Schlüssel fehlt in Cloudflare.");
+    const cats = (Array.isArray(body.cats) ? body.cats : []).map(c => String(c).slice(0, 30)).slice(0, 40);
+    const strip = v => String(v || "").replace(/\b[A-Z]{2}\d{2}[A-Z0-9 ]{10,30}\b/g, " ").replace(/\d{6,}/g, " ").replace(/\s+/g, " ").trim();
+    const items = (Array.isArray(body.items) ? body.items : []).slice(0, 60).map(x => ({ n: strip(x.name).slice(0, 80), t: strip(x.text).slice(0, 160), a: +x.amount || 0 }));
+    if (!cats.length || !items.length) return { items: [] };
+    const schema = { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array",
+      items: { type: "object", additionalProperties: false, required: ["name", "cat", "sure", "domain"], properties: {
+        name: { type: "string" }, cat: { type: "string", enum: cats }, sure: { type: "boolean" }, domain: { type: "string" } } } } } };
+    const system = `Du bereinigst Bankumsätze aus Deutschland, damit man sofort sieht, wer das Geld bekommen hat – so wie die App Finanzguru.
+Jeder Umsatz: Empfänger | Verwendungszweck | Betrag (negativ = Ausgabe). Antworte für jeden Umsatz in derselben Reihenfolge:
+- name: der kurze, bekannte Name des Unternehmens oder Ladens, so wie Menschen ihn nennen (z.B. "REWE", "McDonald's", "Deutsche Bahn", "VAG Nürnberg", "Bäckerei Trapper", "Netflix", "Amazon", "Sparkasse").
+  Keine Rechtsform (GmbH, AG, S.a.r.l.), keine Ortsnamen, Filialnummern, Kartennummern, Daten oder Zahlungsdienste.
+  Bei PayPal, Klarna, SumUp, Stripe, Adyen u.ä.: den eigentlichen Händler aus dem Verwendungszweck nehmen. Nur wenn wirklich keiner erkennbar ist: "PayPal" usw.
+  Bei Privatpersonen: Vor- und Nachname, normal geschrieben (z.B. "Hans Meier"). Gehalt: Name des Arbeitgebers. Eigene Umbuchungen: "Umbuchung".
+  Schreibweise wie das Unternehmen selbst (Groß-/Kleinschreibung), höchstens 30 Zeichen.
+- cat: genau eine Kategorie aus der Liste. sure = true nur, wenn eindeutig. Sonst "Sonstiges" und sure = false.
+- domain: die Hauptwebseite des Unternehmens ohne https und www (z.B. "rewe.de", "mcdonalds.de", "bahn.de"), nur wenn du sie sicher kennst, sonst "".`;
+    const out = await callClaude(env.ANTHROPIC_API_KEY, system, items.map((x, i) => `${i + 1}. ${x.n} | ${x.t} | ${(x.a / 100).toFixed(2)} €`).join("\n"), schema);
+    const list = Array.isArray(out.items) ? out.items : [];
+    return { items: items.map((_, i) => { const r = list[i] || {}; return { name: String(r.name || "").slice(0, 40), cat: r.cat || "Sonstiges", sure: !!r.sure,
+      domain: /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(r.domain || "") ? String(r.domain).toLowerCase().replace(/^www\./, "") : "" }; }) };
   }
   throw fail(400, "Unbekannte Anfrage.");
 }
