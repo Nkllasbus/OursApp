@@ -327,6 +327,10 @@ header{border-bottom:0!important}
 .cp-s.on span{color:var(--tint,var(--accent));font-weight:600}
 .cp-new{margin-top:12px;flex:none;flex-direction:row!important;align-items:center;justify-content:space-between}.cp-new b{color:var(--tint,var(--accent))}
 .nc-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;flex:none}.nc-e{aspect-ratio:1;border:0;border-radius:12px;background:var(--surface2);font-size:1.3rem;cursor:pointer}.nc-e.on{background:var(--tint,var(--accent));box-shadow:0 0 0 2px var(--tint,var(--accent))}
+.cf-pick{flex-direction:row!important;align-items:center;justify-content:space-between;margin-top:0}.cf-pick span{display:flex;flex-direction:column;gap:2px}.cf-pick small{color:var(--muted);font-size:.8rem}
+.cf-amt{display:flex;align-items:center;gap:4px;flex:1;justify-content:flex-end;color:var(--muted)}.cf-amt input{text-align:right;max-width:120px}
+#sheet .cf-sel,#sheet .cf-date{flex:1;min-width:0;text-align:right;text-align-last:right;background:transparent!important;border:0!important;box-shadow:none!important;font:inherit;color:var(--tint,var(--accent))!important;font-weight:600;padding:0!important;-webkit-appearance:none;appearance:none;height:auto!important}
+.row[disabled]{opacity:.5}
 .af-group,.af-kinds,.af-foot,.af-top,#sheet .tx-search,#sheet .af-name,.af-k{flex:none}
 .af-group{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .af-row{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:12px 16px;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
@@ -1551,7 +1555,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-094420";
+  const APP_VERSION="2026-12-14-094708";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -3137,7 +3141,7 @@ const txType=t=>{ const s=`${t.name||""} ${t.text||""}`.toLowerCase(), a=fin.acc
 function txSheet(id){
   const t=allTx().find(x=>x.id===id); if(!t) return;
   const k=merchKey(t);
-  sheetCtx={type:"tx",id,key:k,name:displayName(t),cat:catOfC(t),sub:subOf(t),note:t.note||"",remember:true,tr:isTransfer(t),view:"main",open:null,q:""};
+  sheetCtx={type:"tx",id,key:k,name:displayName(t),cat:catOfC(t),sub:subOf(t),note:t.note||"",remember:true,tr:isTransfer(t),view:"main",open:null,q:"",render:txRender};
   if(sheetCtx.cat==="Umbuchung"&&!sheetCtx.tr) sheetCtx.cat="Sonstiges";
   txRender();
 }
@@ -3165,6 +3169,9 @@ function txRender(){
     </div>
     ${c.tr?"":`<label class="chk"><input type="checkbox" id="txRemember"${c.remember?" checked":""}> Für alle ${same>1?`${same} Buchungen`:"Buchungen"} von „${esc(dn)}“ merken</label>`}
     <div class="tx-card-s"><div class="tx-l"><span>Name</span><input type="text" id="txName" maxlength="40" value="${esc(dn)}"></div>
+      ${t.amount<0&&!c.tr?(()=>{ const kk=c.key.replace(/[.#$\[\]\/]/g,"_"), con=contracts().find(x=>x.key===kk&&x.sure);
+        return con?`<button type="button" class="tx-l tx-link" data-con="${esc(kk)}"><span>📄 Vertrag</span><b>${money(con.avg)} · ${RLABEL[con.every]}<i class="chev">›</i></b></button>`
+          :`<button type="button" class="tx-l tx-link" data-txcon="${esc(kk)}"><span>📄 Als Vertrag markieren</span><b><i class="chev">›</i></b></button>`; })():""}
       <button type="button" class="tx-l tx-link" data-txmerch="${esc(c.key)}"><span>Alle Buchungen anzeigen</span><b>${same} ${same===1?"Buchung":"Buchungen"}${spentYr?` · ${money(spentYr)} in ${yr}`:""}<i class="chev">›</i></b></button></div>
     <p class="tx-sec">${esc(c.tr?"Umbuchung":catLabel(t))}</p>
     <div class="tx-card-s"><span class="vo-l">Von</span>${from}<span class="vo-l">An</span>${to}
@@ -3229,13 +3236,15 @@ function resetMerchant(k){
   Object.entries(fin.tx||{}).forEach(([id,t])=>{ if(t&&merchKey(t)===k&&(t.catSrc==="me"||t.sub)){ t.cat=null; t.catSrc=null; t.sub=null; upd[`tx/${id}/cat`]=null; upd[`tx/${id}/catSrc`]=null; upd[`tx/${id}/sub`]=null; } });
   if(Object.keys(upd).length) finRef().update(upd).catch(showErr); resetCalc();
 }
-document.addEventListener("input",e=>{ if(!sheetCtx||sheetCtx.type!=="tx") return; const id=e.target.id;
+document.addEventListener("input",e=>{ if(!sheetCtx||!sheetCtx.render) return; const id=e.target.id;
+  if(id==="cfName") sheetCtx.name=e.target.value; if(id==="cfAmt") sheetCtx.amt=e.target.value; if(id==="cfNext") sheetCtx.next=e.target.value;
+  if(id==="cfQ"){ sheetCtx.pq=e.target.value; const l=$("#cfPickList"); if(l) l.innerHTML=conPickItems(); }
   if(id==="txNote") sheetCtx.note=e.target.value; if(id==="txName") sheetCtx.name=e.target.value; if(id==="ncName") sheetCtx.nn=e.target.value;
   if(id==="cpQ"){ sheetCtx.q=e.target.value; const pos=e.target.selectionStart; catPicker(); const n=$("#cpQ"); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(_){} } } });
-document.addEventListener("change",e=>{ if(!sheetCtx||sheetCtx.type!=="tx") return; if(e.target.id==="txTr"){ sheetCtx.tr=e.target.checked; if(!sheetCtx.tr&&sheetCtx.cat==="Umbuchung") sheetCtx.cat="Sonstiges"; txRender(); }
+document.addEventListener("change",e=>{ if(sheetCtx&&sheetCtx.type==="conform"&&e.target.id==="cfEvery") sheetCtx.every=e.target.value; if(!sheetCtx||sheetCtx.type!=="tx") return; if(e.target.id==="txTr"){ sheetCtx.tr=e.target.checked; if(!sheetCtx.tr&&sheetCtx.cat==="Umbuchung") sheetCtx.cat="Sonstiges"; txRender(); }
   if(e.target.id==="txRemember") sheetCtx.remember=e.target.checked; });
 document.addEventListener("click",e=>{
-  const t=e.target; if(!sheetCtx||sheetCtx.type!=="tx") return; const c=sheetCtx;
+  const t=e.target; if(!sheetCtx||!sheetCtx.render) return; const c=sheetCtx, txRender=()=>c.render();
   if(t.closest("[data-txcat]")){ c.view="cat"; c.open=pickerMain(c.cat); c.q=""; txRender(); $("#sheet").scrollTop=0; return; }
   if(t.closest("[data-cpback]")){ c.view="main"; txRender(); return; }
   const cm=t.closest("[data-cpmain]"); if(cm){ const m=cm.dataset.cpmain; if(!(SUBCATS[m]||[]).length){ c.cat=m; c.sub=null; c.view="main"; if(window.OursHaptic) OursHaptic(); txRender(); return; } c.open=c.open===m?null:m; catPicker(); return; }
@@ -3249,6 +3258,10 @@ document.addEventListener("click",e=>{
     fin.meta=fin.meta||{}; fin.meta.catEmoji={...(fin.meta.catEmoji||{}),[n]:c.ne}; finRef("meta/catEmoji/"+n.replace(/[.#$\[\]\/]/g,"_")).set(c.ne).catch(showErr);
     c.cat=n; c.sub=null; c.view="main"; txRender(); return; }
   const tm=t.closest("[data-txmerch]"); if(tm){ const k=tm.dataset.txmerch; closeSheet(); txView=true; txOne=false; txGroup=""; txAcc=""; txMerch=k; txQ=""; txLimit=150; if(Auth.setTab&&tab!=="overview"){ Auth.setTab("overview"); tab="overview"; } $("#list").scrollTop=0; render(); return; }
+  const txc=t.closest("[data-txcon]"); if(txc){ markContract(txc.dataset.txcon); closeSheet(); return; }
+  const cfp=t.closest("[data-cfp]"); if(cfp){ markContract(cfp.dataset.cfp); closeSheet(); if(tab!=="contracts"&&Auth.setTab){ Auth.setTab("contracts"); tab="contracts"; render(); } return; }
+  if(t.closest("[data-cfpick]")){ c.view="pick"; c.pq=""; txRender(); $("#sheet").scrollTop=0; return; }
+  if(t.closest("[data-cfpickback]")){ c.view="main"; txRender(); return; }
   if(t.closest("[data-txreset]")){ resetMerchant(c.key); say("Deine Änderungen wurden zurückgesetzt."); const id=c.id; closeSheet(); render(); txSheet(id); return; }
 },true);
 
@@ -3312,6 +3325,12 @@ function contracts(){
     const sure=!!m.ok||(strong&&regular&&nOk)||(exact&&CON_MANDATE.test(txt)&&regular&&same.length>=4);
     out.push({key:kk,name,cat,every:r[0],avg:raise?a1:avg,perMonth:Math.round((raise?a1:avg)*PER_M[r[0]]),last,next,n:same.length,txs:same.slice().reverse(),meta:m,auto:true,raise,sure});
   });
+  // „Als Vertrag markieren“: auch ohne erkannten Rhythmus (fin.contracts/<händler>.force)
+  Object.entries(meta).forEach(([kk,m])=>{ if(!m||!m.force||m.hidden||m.manual||out.some(o=>o.key===kk)) return;
+    const list=Object.entries(groups).find(([k])=>k.replace(/[.#$\[\]\/]/g,"_")===kk); if(!list) return; const l=list[1].slice().sort((a,b)=>a.date.localeCompare(b.date));
+    const lt=l[l.length-1], last=fromIso(lt.date), every=m.every||(()=>{ if(l.length<2) return "month"; const g=(last-fromIso(l[l.length-2].date))/864e5, r=RHY.find(x=>g>=x[1]&&g<=x[2]); return r?r[0]:"month"; })();
+    let next=addStep(last,every); while(next<today) next=addStep(next,every); const avg=-lt.amount;
+    out.push({key:kk,name:displayName(lt),cat:catOfC(lt),every,avg,perMonth:Math.round(avg*PER_M[every]),last,next,n:l.length,txs:l.slice().reverse(),meta:m,auto:true,raise:null,sure:true}); });
   Object.entries(meta).forEach(([key,c])=>{ if(!c||!c.manual) return; let next=c.next?fromIso(c.next):null; if(next) while(next<today) next=addStep(next,c.every||"month");
     out.push({key,name:c.name||"Vertrag",cat:c.cat||"Sonstiges",every:c.every||"month",avg:c.amount||0,perMonth:Math.round((c.amount||0)*PER_M[c.every||"month"]),next,n:0,txs:[],meta:c,auto:false,sure:true}); });
   return conCache=out;
@@ -3348,16 +3367,42 @@ function conSheet(key){
     <label class="chk"><input type="checkbox" id="conKilled"${c.meta.cancelled?" checked":""}> Gekündigt</label>
     <div class="sheet-actions"><button class="del" type="button" id="conHide">Ist kein Vertrag</button><div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="conSave">Speichern</button></div></div>`);
 }
+// Neuer Vertrag: übersichtliche Liste wie im Umsatz-Fenster; Kategorie über dieselbe Auswahl; oder direkt eine Abbuchung als Vertrag wählen
 function conForm(key){
-  const c=key?(fin.contracts||{})[key]:null; sheetCtx={type:"conform",key:key||null,every:c&&c.every||"month",cat:c&&c.cat||"Freizeit"};
-  const t=new Date(), nx=c&&c.next||iso(new Date(t.getFullYear(),t.getMonth()+1,1));
-  openSheet(`<h3>${c?"Vertrag":"Neuer Vertrag"}</h3>
-    <div class="field"><span class="flabel">Name</span><input id="cfName" maxlength="40" placeholder="z. B. Handyvertrag" value="${esc(c&&c.name||"")}" autocomplete="off"></div>
-    <label class="amount"><input id="cfAmt" inputmode="decimal" placeholder="0,00" value="${c?(c.amount/100).toFixed(2).replace(".",","):""}" aria-label="Betrag"><span>€</span></label>
-    <div class="field"><span class="flabel">Wie oft?</span><div class="chips">${RHY.map(r=>`<button type="button" class="chip" data-cfevery="${r[0]}" aria-pressed="${sheetCtx.every===r[0]}">${r[3][0].toUpperCase()+r[3].slice(1)}</button>`).join("")}</div></div>
-    <div class="field"><span class="flabel">Nächste Zahlung</span><input type="date" id="cfNext" value="${esc(nx)}"></div>
-    <div class="field"><span class="flabel">Kategorie</span><div class="chips">${catList().filter(x=>!INCOME_CATS.has(x)&&!NO_SPEND.has(x)).map(x=>`<button type="button" class="chip" data-cfcat="${esc(x)}" aria-pressed="${sheetCtx.cat===x}">${catIc(x)}${esc(x)}</button>`).join("")}</div></div>
-    <div class="sheet-actions">${c?`<button class="del" type="button" id="cfDel">Löschen</button>`:"<span></span>"}<div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="cfSave">Speichern</button></div></div>`);
+  const c=key?(fin.contracts||{})[key]:null, t=new Date();
+  sheetCtx={type:"conform",key:key||null,name:c&&c.name||"",amt:c?(c.amount/100).toFixed(2).replace(".",","):"",every:c&&c.every||"month",next:c&&c.next||iso(new Date(t.getFullYear(),t.getMonth()+1,1)),
+    cat:c&&c.cat||"Freizeit",sub:c&&c.sub||null,view:"main",open:null,q:"",pq:"",render:conRender};
+  conRender();
+}
+function conRender(){
+  const c=sheetCtx; if(c.view==="cat") return catPicker(); if(c.view==="newcat") return newCatForm(); if(c.view==="pick") return conPick();
+  openSheet(`<h3 class="af-h">${c.key?"Vertrag bearbeiten":"Neuer Vertrag"}</h3>
+    ${c.key?"":`<button type="button" class="ana-card cp-new cf-pick" data-cfpick><span><b>🔎 Aus deinen Abbuchungen wählen</b><small>Eine Abbuchung suchen und als Vertrag markieren</small></span><i class="chev">›</i></button><p class="af-q">Oder selbst eintragen</p>`}
+    <div class="tx-card-s">
+      <div class="tx-l"><span>Name</span><input type="text" id="cfName" maxlength="40" placeholder="z. B. Handyvertrag" value="${esc(c.name)}" autocomplete="off"></div>
+      <div class="tx-l"><span>Betrag</span><span class="cf-amt"><input type="text" id="cfAmt" inputmode="decimal" placeholder="0,00" value="${esc(c.amt)}" aria-label="Betrag">€</span></div>
+      <label class="tx-l"><span>Wie oft?</span><select id="cfEvery" class="cf-sel">${RHY.map(r=>`<option value="${r[0]}"${c.every===r[0]?" selected":""}>${r[3][0].toUpperCase()+r[3].slice(1)}</option>`).join("")}</select></label>
+      <label class="tx-l"><span>Nächste Zahlung</span><input type="date" id="cfNext" class="cf-date" value="${esc(c.next)}"></label>
+      <button type="button" class="tx-l tx-catbtn" data-txcat><span>Kategorie</span><b>${catIc(c.cat)}${esc(c.sub||c.cat)}<i class="chev">›</i></b></button>
+    </div>
+    <div class="af-foot">${c.key?`<button class="del" type="button" id="cfDel">Löschen</button>`:""}<button class="btn primary af-save" type="button" id="cfSave">Speichern</button></div>`);
+}
+// Abbuchungen (je Händler die letzte) zum Suchen und Markieren
+function conPickItems(){
+  const q=String(sheetCtx.pq||"").trim().toLowerCase(), m=new Map(), since=iso(new Date(new Date().getFullYear()-1,new Date().getMonth(),1));
+  allTx().forEach(t=>{ if(t.amount>=0||t.ex||t.date<since||isTransfer(t)) return; const k=merchKey(t); if(!k) return; const o=m.get(k)||{k,t,n:0}; o.n++; if(t.date>o.t.date) o.t=t; m.set(k,o); });
+  const cons=new Set(contracts().filter(x=>x.sure).map(x=>x.key));
+  const l=[...m.values()].filter(o=>!q||`${displayName(o.t)} ${o.t.name||""} ${o.t.text||""} ${(-o.t.amount/100).toFixed(2).replace(".",",")}`.toLowerCase().includes(q)).sort((a,b)=>b.t.date.localeCompare(a.t.date)).slice(0,80);
+  return l.length?`<ul class="tx-card">${l.map(o=>{ const kk=o.k.replace(/[.#$\[\]\/]/g,"_"), is=cons.has(kk);
+    return `<li><button type="button" class="row" ${is?"disabled":`data-cfp="${esc(kk)}"`}>${txLogo(o.t,catOfC(o.t))}<span class="main"><b>${esc(displayName(o.t))}</b><small>${is?"schon ein Vertrag":`zuletzt ${shortD(o.t.date)} · ${o.n} ${o.n===1?"Buchung":"Buchungen"}`}</small></span><span class="amt minus">${money(o.t.amount)}</span></button></li>`; }).join("")}</ul>`:`<p class="note" style="text-align:center">Keine Abbuchung gefunden.</p>`;
+}
+function conPick(){
+  openSheet(`<div class="cp-top"><label class="tx-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><input type="search" id="cfQ" placeholder="Abbuchung suchen …" value="${esc(sheetCtx.pq||"")}" autocomplete="off"></label><button type="button" class="tx-edit" data-cfpickback>Abbrechen</button></div>
+    <p class="note" style="margin:0 2px 8px">Tippe auf eine Abbuchung, um sie als Vertrag zu markieren.</p><div id="cfPickList">${conPickItems()}</div>`);
+}
+function markContract(kk){
+  const ex=contracts().find(x=>x.key===kk); setConMeta(kk,{ok:true,hidden:null,force:true}); if(window.OursHaptic) OursHaptic();
+  const c=contracts().find(x=>x.key===kk); say(c?`„${c.name}“ ist jetzt ein Vertrag.`:"Als Vertrag gespeichert.");
 }
 const setConMeta=(k,v)=>{ fin.contracts={...(fin.contracts||{}),[k]:{...((fin.contracts||{})[k]||{}),...v}}; finRef("contracts/"+k).update(v).catch(showErr); render(); };
 document.addEventListener("click",e=>{
@@ -3368,13 +3413,11 @@ document.addEventListener("click",e=>{
   const co=t.closest("[data-con]"); if(co) return conSheet(co.dataset.con);
   if(t.closest("[data-connew]")) return conForm(null);
   if(t.closest("#conSave")&&sheetCtx&&sheetCtx.type==="con"){ setConMeta(sheetCtx.key,{cancelBy:$("#conCancel").value||null,cancelled:$("#conKilled").checked?((fin.contracts[sheetCtx.key]||{}).cancelled||Date.now()):null}); closeSheet(); return; }
-  if(t.closest("#conHide")&&sheetCtx&&sheetCtx.type==="con"){ setConMeta(sheetCtx.key,{hidden:true,ok:null}); closeSheet(); say("Wird nicht mehr als Vertrag angezeigt."); return; }
-  const ev=t.closest("[data-cfevery]"); if(ev&&sheetCtx&&sheetCtx.type==="conform"){ sheetCtx.every=ev.dataset.cfevery; document.querySelectorAll("[data-cfevery]").forEach(x=>x.setAttribute("aria-pressed",x===ev)); return; }
-  const cc=t.closest("[data-cfcat]"); if(cc&&sheetCtx&&sheetCtx.type==="conform"){ sheetCtx.cat=cc.dataset.cfcat; document.querySelectorAll("[data-cfcat]").forEach(x=>x.setAttribute("aria-pressed",x===cc)); return; }
-  if(t.closest("#cfSave")&&sheetCtx&&sheetCtx.type==="conform"){ const name=($("#cfName").value||"").trim().slice(0,40), amount=parseMoney($("#cfAmt").value);
+  if(t.closest("#conHide")&&sheetCtx&&sheetCtx.type==="con"){ setConMeta(sheetCtx.key,{hidden:true,ok:null,force:null}); closeSheet(); say("Wird nicht mehr als Vertrag angezeigt."); return; }
+  if(t.closest("#cfSave")&&sheetCtx&&sheetCtx.type==="conform"){ const name=(sheetCtx.name||"").trim().slice(0,40), amount=parseMoney(sheetCtx.amt||"");
     if(!name){ say("Gib dem Vertrag einen Namen."); return; } if(!amount){ say("Gib einen Betrag ein."); return; }
-    const key=sheetCtx.key||("m_"+Date.now().toString(36)), next=/^\d{4}-\d{2}-\d{2}$/.test($("#cfNext").value)?$("#cfNext").value:null;
-    const v={manual:true,name,amount,every:sheetCtx.every,next,cat:sheetCtx.cat};
+    const key=sheetCtx.key||("m_"+Date.now().toString(36)), next=/^\d{4}-\d{2}-\d{2}$/.test(sheetCtx.next||"")?sheetCtx.next:null;
+    const v={manual:true,name,amount,every:sheetCtx.every,next,cat:sheetCtx.cat,sub:sheetCtx.sub||null};
     fin.contracts={...(fin.contracts||{}),[key]:{...((fin.contracts||{})[key]||{}),...v}}; finRef("contracts/"+key).update(v).catch(showErr); closeSheet(); render(); return; }
   const cd=t.closest("#cfDel"); if(cd&&sheetCtx&&sheetCtx.type==="conform"){ if(cd.dataset.sure!=="1"){ cd.dataset.sure="1"; cd.textContent="Wirklich löschen?"; cd.classList.add("sure"); return; }
     const k=sheetCtx.key; fin.contracts={...fin.contracts}; delete fin.contracts[k]; finRef("contracts/"+k).remove().catch(showErr); closeSheet(); render(); return; }
