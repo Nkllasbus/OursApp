@@ -801,6 +801,24 @@ body .modal.gd-on:not(.auth-screen){padding-top:max(120px,calc(env(safe-area-ins
 .wh-lbl{display:flex;margin:6px 0 -2px}.wh-lbl span{flex:1;text-align:center;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
 .dy-sub{cursor:pointer;justify-content:space-between}.dy-sub>b{font-weight:500;color:var(--ink)}.dy-sub.open>b{color:var(--tint)}
 .dy-subb{padding:0 4px}
+.wkd-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 10px}
+.wkd-stats>div{background:var(--surface);border-radius:14px;padding:12px 8px;text-align:center;display:flex;flex-direction:column;gap:2px}
+.wkd-stats b{font-size:20px;font-weight:700}.wkd-stats small{color:var(--muted);font-size:12px}
+.wkd-gr{margin:0 0 12px}
+.pb-ex .wkd-row>button.wkd-n{flex:1 1 auto;width:auto;min-width:0;padding:10px 14px}
+.wkd-n .exn{display:flex;flex-direction:column;min-width:0}
+.pb-ex .wkd-row>button.wkd-del,.pb-ex .wkd-row>button.wkd-plus{flex:none;width:30px;height:30px;padding:0;display:grid;place-items:center}
+.wkd-gr span{--gc:var(--tint)}.wkd-exw{margin-bottom:12px}
+.wkd-row{display:flex;align-items:center;gap:8px;padding-right:10px}
+.wkd-n{flex:1;min-width:0;display:flex;align-items:center;border:0;background:none;padding:10px 14px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.wkd-n .exn b{display:block;font-size:15px;font-weight:600}.wkd-n .exn small{color:var(--muted);font-size:13px}
+.wkd-del,.wkd-plus{flex:none;width:30px;height:30px;border-radius:50%;border:0;font-size:20px;line-height:1;cursor:pointer}
+.pb-ex .wkd-row>.wkd-del{background:#fdecec;color:#e5484d;font-weight:600}.pb-ex .wkd-row>.wkd-plus{background:var(--fill,rgba(118,118,128,.12));color:var(--tint);font-weight:600}
+.wkd-add{padding:0 12px 8px}.wkd-add input{width:100%}
+.wkd-go{width:100%;padding:14px!important;margin-top:4px}
+.wkd-acts{display:flex;gap:10px}.wkd-acts .btn{flex:1;padding:13px!important}
+.pb-ex li+li::before{left:14px!important}
+.wk-row[data-wkd]{cursor:pointer}
 @keyframes mPeek{from{transform:translateX(-110%) rotate(-12deg)}to{transform:none}}
 .m-say{display:flex;align-items:flex-end;gap:10px}
 .m-bub{position:relative;margin:0 0 24px;background:var(--surface,#fff);border-radius:16px;padding:10px 13px;font-size:.92rem;line-height:1.35;box-shadow:0 2px 10px rgba(0,0,0,.08);max-width:220px}
@@ -1970,7 +1988,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-233509";
+  const APP_VERSION="2026-12-14-234021";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -4059,7 +4077,7 @@ function tplCards(){
   const ts=tplList();
   return `<div class="sec-h"><b>Meine Workouts</b><button class="btn primary cal-btn" type="button" id="newTpl">+ Workout</button></div>
     ${ts.length?`<div class="tpls">${ts.map(t=>{ const ex=tEx(t), ty=typeOf({ex:t.ex,title:t.title,col:t.col})||{col:"#888",emo:"🏋️",name:""}, groups=[...new Set(ex.map(x=>x.group))].map(g=>grpOf(g).name);
-        return `<button type="button" class="tpl" data-tpl="${esc(t.id)}" style="--tc:${ty.col}"><span class="pb-emo">${ty.emo}</span><span class="pb-txt"><b>${esc(t.title)}</b><small>${ex.length} ${ex.length===1?"Übung":"Übungen"}${groups.length?" · "+esc(groups.join(", ")):""}</small></span>${NEXT}</button>`; }).join("")}</div>`
+        return `<button type="button" class="tpl" data-wkd="tpl:${esc(t.id)}" style="--tc:${ty.col}"><span class="pb-emo">${ty.emo}</span><span class="pb-txt"><b>${esc(t.title)}</b><small>${ex.length} ${ex.length===1?"Übung":"Übungen"}${groups.length?" · "+esc(groups.join(", ")):""}</small></span>${NEXT}</button>`; }).join("")}</div>`
       :`<p class="card-note">Noch keine Workouts.</p>`}
     ${presetsHtml()}
     <div class="sec-h"><b>Übungen</b></div>`;
@@ -4125,7 +4143,7 @@ const gymOf=id=>(SP_GYM[drillKey(id)]||SP_GYM.other).filter(i=>catByImg(i));
 const spPresets=id=>{ const l=gymOf(id), h=Math.ceil(l.length/2), n=(SPX(id)||{}).name||""; return [["Kraft für "+n,l.slice(0,h)],["Stabilität für "+n,l.slice(h)]].filter(p=>p[1].length); };
 let wkSport=null, wkQ="";
 try{ wkSport=localStorage.getItem("gym.wkSport")||null; }catch(e){}
-const setWk=id=>{ wkSport=id; try{ id?localStorage.setItem("gym.wkSport",id):localStorage.removeItem("gym.wkSport"); }catch(e){} render(); window.scrollTo(0,0); const l=$("#list"); if(l) l.scrollTop=0; };
+const setWk=id=>{ wkSport=id; wkDet=null; try{ id?localStorage.setItem("gym.wkSport",id):localStorage.removeItem("gym.wkSport"); }catch(e){} render(); window.scrollTo(0,0); const l=$("#list"); if(l) l.scrollTop=0; };
 // Katalog-Übung finden oder anlegen (gibt die id zurück)
 function catEx(img,upd){
   const f=exList().find(x=>x.img===img&&!x.sp); if(f) return f.id; const c=catByImg(img); if(!c) return null;
@@ -4138,9 +4156,10 @@ function applySpPreset(sp,i){
 }
 function tplRow(t){ const ex=tEx(t), sp=tSport(t)!=="kraft"?SPORT(tSport(t)):null, ty=sp?{col:t.col||"#4a7f7a",emo:sp.emo}:(typeOf({ex:t.ex,title:t.title,col:t.col})||{col:"#888",emo:"🏋️"});
   const groups=[...new Set(ex.map(x=>x.group))].map(g=>grpOf(g).name), mins=0;
-  return `<button type="button" class="tpl" data-tpl="${esc(t.id)}" style="--tc:${ty.col}"><span class="pb-emo">${ty.emo}</span><span class="pb-txt"><b>${esc(t.title)}</b><small>${ex.length} ${ex.length===1?"Übung":"Übungen"}${mins?` · ${mins} min`:""}${groups.length?" · "+esc(groups.join(", ")):""}</small></span>${NEXT}</button>`; }
+  return `<button type="button" class="tpl" data-wkd="tpl:${esc(t.id)}" style="--tc:${ty.col}"><span class="pb-emo">${ty.emo}</span><span class="pb-txt"><b>${esc(t.title)}</b><small>${ex.length} ${ex.length===1?"Übung":"Übungen"}${mins?` · ${mins} min`:""}${groups.length?" · "+esc(groups.join(", ")):""}</small></span>${NEXT}</button>`; }
 function renderEx(){
   const sp=wkSport&&SPX(wkSport);
+  if(sp&&wkDet) return renderWkDet();
   if(!sp){
     const q=wkQ.trim().toLowerCase(), cnt={}; tplList().forEach(t=>{ const k=tSport(t); cnt[k]=(cnt[k]||0)+1; });
     const all=SP_ALL().filter(x=>!q||x.name.toLowerCase().includes(q)); let h="", L="";
@@ -4163,7 +4182,7 @@ function renderEx(){
     h+=presetsHtml()+`<div class="sec-h"><b>Übungen</b></div>`+GROUPS.map(g=>grpHtml(g,list.filter(x=>x.group===g.id).sort((a,b)=>a.name.localeCompare(b.name,"de")))).join("");
   } else {
     const pr=spPresets(sp.id), names=i=>i.map(x=>(catByImg(x)||{}).n).filter(Boolean).join(" · ");
-    h+=`<p class="wk-sec">Fertige Workouts</p><div class="wk-list">${pr.map((p,i)=>`<div class="wk-row"><span class="wk-e">${sp.emo}</span><span class="dy-n"><b>${esc(p[0])}</b><small>${esc(names(p[1]))}</small></span><button type="button" class="wk-add" data-sppre="${i}">Übernehmen</button></div>`).join("")}</div>`;
+    h+=`<p class="wk-sec">Fertige Workouts</p><div class="wk-list">${pr.map((p,i)=>`<div class="wk-row" data-wkd="pre:${i}" role="button"><span class="wk-e">${sp.emo}</span><span class="dy-n"><b>${esc(p[0])}</b><small>${esc(names(p[1]))}</small></span><button type="button" class="wk-add" data-sppre="${i}">Übernehmen</button></div>`).join("")}</div>`;
     const mine=exList().filter(x=>!x.sp);
     h+=`<p class="wk-sec">Übungen für ${esc(sp.name)}</p><div class="exl wk-exl">${gymOf(sp.id).map(img=>{ const c=catByImg(img), own=mine.find(x=>x.img===img);
       return own?`<button type="button" class="exrow" data-info="${esc(own.id)}">${thumb(img)}<span class="exn"><b>${esc(own.name)}</b><small>${esc(fmtEx(own))}</small></span>${NEXT}</button>`
@@ -4171,6 +4190,47 @@ function renderEx(){
   }
   $("#list").innerHTML=h;
 }
+/* ---------- Workout-Details (fertig oder eigenes): Infos, aufklappbare Übungen, bearbeiten ---------- */
+let wkDet=null;   // {kind:"pre", i, title, imgs:[…]} | {kind:"tpl", id}
+let wkDetOpen=true, wkAddOpen=false, wkAddQ="";
+const exSecs=(sets,reps)=>{ const n=+sets||3, r=String(reps||"10"), m=r.match(/(\d+)\s*s/), mi=r.match(/(\d+)\s*min/);
+  const work=m?+m[1]:mi?+mi[1]*60:(parseInt(r)||10)*3.5; return n*(work+90); };
+function wkStats(items){ const sec=items.reduce((a,x)=>a+exSecs(x.sets,x.reps),0)+300, min=Math.round(sec/60/5)*5||5;
+  const kcal=Math.round(5*bodyKg()*min/60/10)*10; const groups=[...new Set(items.map(x=>grpOf(x.group).name))]; return {min,kcal,groups}; }
+function renderWkDet(){
+  const sp=SPX(wkSport)||KRAFT; let title, items, own=null;
+  if(wkDet.kind==="tpl"){ own=templates[wkDet.id]; if(!own){ wkDet=null; return renderEx(); } title=own.title; items=tEx(own).map(x=>({id:x.id,img:imgOf(x),name:x.name,sets:x.sets,reps:x.reps,group:x.group,kg:x.kg})); }
+  else { title=wkDet.title; items=wkDet.imgs.map(i=>{ const c=catByImg(i); return c?{img:i,name:c.n,sets:c.s,reps:c.r,group:c.g}:null; }).filter(Boolean); }
+  const st=wkStats(items);
+  let h=`<div class="g-sub wk-head"><button type="button" class="tx-back" data-wkdback>‹ ${esc(sp.name)}</button></div>
+    <div class="wk-title"><span>${sp.emo}</span><h2>${esc(title)}</h2></div>
+    <div class="wkd-stats"><div><b>ca. ${st.min}</b><small>Minuten</small></div><div><b>ca. ${st.kcal}</b><small>kcal</small></div><div><b>${items.length}</b><small>Übungen</small></div></div>
+    ${st.groups.length?`<div class="pb-groups wkd-gr">${st.groups.map(g=>`<span>${esc(g)}</span>`).join("")}</div>`:""}
+    <div class="pb-exw wkd-exw"><button type="button" class="pb-exh" data-wkdopen aria-expanded="${wkDetOpen}"><span>Übungen</span><i class="dy-chev"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i></button>
+    ${wkDetOpen?`<ul class="pb-ex">${items.map((x,k)=>`<li><div class="wkd-row"><button type="button" class="wkd-n" ${x.id?`data-info="${esc(x.id)}"`:`data-cinfo="${esc(x.img)}"`}><span class="exn"><b>${esc(x.name)}</b><small>${x.sets?`${x.sets} × ${esc(x.reps)}`:esc(x.reps||"")}</small></span></button>${own?"":`<button type="button" class="wkd-del" data-wkdel="${k}" aria-label="${esc(x.name)} entfernen">−</button>`}</div></li>`).join("")}</ul>`:""}</div>`;
+  if(!own){
+    const have=new Set(wkDet.imgs), q=wkAddQ.trim().toLowerCase();
+    const pool=(q?CATALOG.filter(c=>c.n.toLowerCase().includes(q)).map(c=>c.img):gymOf(sp.id).concat(CATALOG.map(c=>c.img).filter(i=>!gymOf(sp.id).includes(i)).slice(0,0))).filter(i=>!have.has(i)).slice(0,12);
+    h+=`<div class="pb-exw wkd-exw"><button type="button" class="pb-exh" data-wkaddopen aria-expanded="${wkAddOpen}"><span>Übung hinzufügen</span><i class="dy-chev"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i></button>
+      ${wkAddOpen?`<div class="wkd-add"><input type="search" id="wkAddQ" placeholder="Übung suchen" value="${esc(wkAddQ)}" autocomplete="off"></div><ul class="pb-ex">${pool.map(i=>{ const c=catByImg(i); return `<li><div class="wkd-row"><button type="button" class="wkd-n" data-cinfo="${esc(i)}"><span class="exn"><b>${esc(c.n)}</b><small>${grpOf(c.g).name}</small></span></button><button type="button" class="wkd-plus" data-wkadd="${esc(i)}" aria-label="${esc(c.n)} hinzufügen">+</button></div></li>`; }).join("")||`<li class="card-note" style="padding:10px 14px">Nichts gefunden.</li>`}</ul>`:""}</div>
+      <button type="button" class="btn primary wkd-go" data-wkdsave>Übernehmen</button>`;
+  } else h+=`<div class="wkd-acts"><button type="button" class="btn" data-tpl="${esc(wkDet.id)}">Bearbeiten</button><button type="button" class="btn primary" data-wkdplan="${esc(wkDet.id)}">In den Plan</button></div>`;
+  $("#list").innerHTML=h;
+}
+document.addEventListener("click",e=>{
+  const dt=e.target.closest("[data-wkd]"); if(dt&&!e.target.closest("[data-sppre]")){ const [k,v]=dt.dataset.wkd.split(":");
+    if(k==="pre"){ const p=spPresets(wkSport)[+v]; if(!p) return; wkDet={kind:"pre",i:+v,title:p[0],imgs:p[1].slice()}; } else wkDet={kind:"tpl",id:v};
+    wkDetOpen=true; wkAddOpen=false; wkAddQ=""; render(); window.scrollTo(0,0); return; }
+  if(e.target.closest("[data-wkdback]")){ wkDet=null; render(); return; }
+  if(e.target.closest("[data-wkdopen]")){ wkDetOpen=!wkDetOpen; render(); return; }
+  if(e.target.closest("[data-wkaddopen]")){ wkAddOpen=!wkAddOpen; render(); return; }
+  const dl=e.target.closest("[data-wkdel]"); if(dl&&wkDet&&wkDet.imgs){ wkDet.imgs.splice(+dl.dataset.wkdel,1); render(); return; }
+  const ad=e.target.closest("[data-wkadd]"); if(ad&&wkDet&&wkDet.imgs){ wkDet.imgs.push(ad.dataset.wkadd); if(window.OursHaptic) OursHaptic(); render(); return; }
+  if(e.target.closest("[data-wkdsave]")&&wkDet&&wkDet.imgs&&root){ if(!wkDet.imgs.length) return; const upd={}, ex=wkDet.imgs.map(i=>catEx(i,upd)).filter(Boolean);
+    const tid=uid()+"t", t={title:wkDet.title,ex,sport:wkSport,at:Date.now()}; templates[tid]=t; upd["templates/"+tid]=t; root.update(upd).catch(showErr); wkDet={kind:"tpl",id:tid}; render(); return; }
+  const wp=e.target.closest("[data-wkdplan]"); if(wp){ openWEdit(null,iso(new Date())); if(dayEdit){ dayEdit.tpl=wp.dataset.wkdplan; dayEdit.open=null; renderDay(); } return; }
+});
+document.addEventListener("input",e=>{ if(e.target.id!=="wkAddQ") return; wkAddQ=e.target.value; const pos=e.target.selectionStart; render(); const i=$("#wkAddQ"); if(i){ i.focus(); i.setSelectionRange(pos,pos); } });
 const wkRow=(x,n)=>`<button type="button" class="wk-row" data-wksp="${x.id}"><span class="wk-e">${x.emo}</span><span class="dy-n"><b>${esc(x.name)}</b>${n?`<small>${n} ${n===1?"Workout":"Workouts"}</small>`:""}</span><i class="chev">›</i></button>`;
 document.addEventListener("click",e=>{
   const w=e.target.closest("[data-wksp]"); if(w){ wkQ=""; return setWk(w.dataset.wksp); }
