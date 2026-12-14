@@ -703,11 +703,12 @@ header.fire .wordmark{text-shadow:0 0 18px rgba(255,150,60,.55)}
 /* Hirschkuh schaut über den Rand von kleinen Fenstern */
 .modal>.sheet{position:relative;z-index:1}
 .weeknav.wk-c{display:flex;align-items:center;gap:8px;margin:0 0 8px}.weeknav.wk-c>span{flex:1;min-width:0;text-align:left;display:flex;flex-direction:column}.weeknav.wk-c>span b{font-size:1.15rem}.weeknav.wk-c>span small{color:var(--muted);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.weeknav.wk-c>#calExport{order:1;margin-right:6px}.weeknav.wk-c>[data-wk="-1"]{order:2}.weeknav.wk-c>[data-wk="1"]{order:3}#calExport{color:var(--tint)}
+.weeknav.wk-c>.wk-go{order:1;background:var(--tint)!important;color:#fff;border:0!important}.weeknav.wk-c>#calExport{order:1;margin-right:6px}.weeknav.wk-c>[data-wk="-1"]{order:2}.weeknav.wk-c>[data-wk="1"]{order:3}#calExport{color:var(--tint)}
 .rp-home{margin-top:12px}
 @media (max-width:600px){body .modal.gd-on:not(.auth-screen){padding-top:max(120px,calc(env(safe-area-inset-top,0px) + 76px))!important}}
 .gd{position:absolute;z-index:0;pointer-events:none;animation:gdUp .7s cubic-bezier(.2,.9,.3,1.25) .15s both}
-.gd .masc{animation:none}
+.gd .masc{animation:gdSway 3.6s ease-in-out infinite;transform-origin:50% 90%}
+@keyframes gdSway{0%,100%{transform:rotate(-1.6deg)}50%{transform:rotate(1.6deg)}}
 .gd.out{animation:gdDown .35s ease-in both}
 .gd-paws{position:absolute;z-index:2;pointer-events:none;display:flex;animation:gdPaw .5s ease-out .55s both}
 .gd-paws i{width:15px;height:11px;border-radius:7px 7px 5px 5px;background:#b8763f;box-shadow:inset 0 -4px 0 #4a2f1e;display:block}
@@ -1945,7 +1946,7 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-14-191521";
+  const APP_VERSION="2026-12-14-192453";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
@@ -3130,7 +3131,7 @@ function renderStreakHead(){
 function render(){
   // Essen-Tagebuch nur, wenn „Kalorien & Nährwerte“ in den Einstellungen an ist
   const kOn=Auth.kcalFor("gym"), fb=document.querySelector('[aria-label="Ansicht"] [data-view="food"]'); if(fb) fb.hidden=!kOn;
-  gymTop(); planFab();
+  gymTop(); const pf=$("#pFab"); if(pf) pf.hidden=true;
   renderStreakHead();
   document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===view));
   if(view==="run"){ renderRun(); return; }
@@ -3477,6 +3478,7 @@ function renderWeek(){
   const sumTxt=count?` · ${count} ${count===1?"Training":"Trainings"} · ${(mins/60).toLocaleString("de-DE",{maximumFractionDigits:1})} Std.`:"";
   let html=`<div class="weeknav wk-c"><button class="arr" type="button" data-wk="-1" aria-label="Woche zurück">${PREV}</button>
       <span><b>${label}</b><small>${dates[0].toLocaleDateString("de-DE",{day:"numeric",month:"short"})} – ${sun.toLocaleDateString("de-DE",{day:"numeric",month:"short"})}${sumTxt}${weekOff?` · <button class="linkish" type="button" data-wk="0">heute</button>`:""}</small></span>
+      ${activeSession()?"":`<button class="arr wk-go" type="button" data-startpick aria-label="Training starten"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></button>`}
       ${Object.keys(workouts).length?`<button class="arr" type="button" id="calExport" aria-label="In Kalender"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>`:""}
       <button class="arr" type="button" data-wk="1" aria-label="Woche vor">${NEXT}</button></div>`;
     const sn=streakOf(workouts,sessions,myUid), st=tierOf(sn);
@@ -4473,7 +4475,7 @@ $("#dayForm").addEventListener("submit",e=>{
   workouts[id]=data; root.child("workouts/"+id).set(data).catch(showErr);
   openKey=occurs(data,d.onDi)?`${d.onDi}|${id}`:null;
   const sv=$("#dayForm .dy-save"); if(sv) sv.disabled=true;
-  guideJoy($("#dayModal"),d.wid?"Gespeichert!":"Super, ist im Plan!",()=>{ if(sv) sv.disabled=false; closeDay(); render(); });
+  if(sv) sv.disabled=false; closeDay(); render();
 });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ if(!$("#tplModal").hidden) closeTpl(); if(!$("#sumModal").hidden) $("#sumModal").hidden=true; if(!$("#infoModal").hidden) closeInfo(); if(!$("#exModal").hidden) closeEx(); if(!$("#dayModal").hidden) closeDay(); } });
 
@@ -4592,6 +4594,7 @@ document.addEventListener("click",e=>{
   const wk=e.target.closest("[data-wk]"); if(wk){ weekOff=wk.dataset.wk==="0"?0:weekOff+(+wk.dataset.wk); openKey=null; render(); return; }
 
   const wc=e.target.closest("[data-wcol-t]"); if(wc){ setTplCol(wc.dataset.wcolT,wc.dataset.wcol); return; }
+  if(e.target.closest("[data-startpick]")) return startPick();
   const ow=e.target.closest("[data-open-w]"); if(ow){ const k=ow.dataset.openW; openKey=openKey===k?null:k; showEx=true; render(); return; }
   const nw=e.target.closest("[data-new-on]"); if(nw) return openWEdit(null,nw.dataset.newOn);
   const da=e.target.closest("[data-del-ask]"); if(da){ delAsk=da.dataset.delAsk; render(); return; }
