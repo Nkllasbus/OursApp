@@ -36,7 +36,16 @@ jobs:
           /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" $PL || true
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" $PL
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationPortrait" $PL
-          /usr/libexec/PlistBuddy -c "Add :UIUserInterfaceStyle string Automatic" $PL || true
+          # vorerst nur heller Modus
+          /usr/libexec/PlistBuddy -c "Delete :UIUserInterfaceStyle" $PL || true
+          /usr/libexec/PlistBuddy -c "Add :UIUserInterfaceStyle string Light" $PL
+          # Rückweg von der Bank: budget.html in Safari leitet auf ours://bank?code=… weiter, die App öffnet dann die Budget-Seite
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleURLTypes" $PL || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" $PL
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" $PL
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLName string de.nkllasbus.ours" $PL
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" $PL
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string ours" $PL
           # Service Worker (offline) in der App: eigene Domain als App-Bound Domain
           /usr/libexec/PlistBuddy -c "Delete :WKAppBoundDomains" $PL || true
           /usr/libexec/PlistBuddy -c "Add :WKAppBoundDomains array" $PL
