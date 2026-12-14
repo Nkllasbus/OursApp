@@ -257,6 +257,13 @@ ul.tx-card li+li .row{box-shadow:inset 58px 0 0 var(--surface),inset 0 .5px 0 va
 .row .main small{color:var(--muted);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row.ex{opacity:.55}
 .txall .ci{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-size:1.1rem;background:var(--surface2)}
+.cat-pick{display:flex;align-items:center;gap:10px;width:100%;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:11px 14px;font:inherit;color:var(--ink);cursor:pointer;text-align:left}
+.cat-pick .dot{width:12px;height:12px;border-radius:50%;flex:none}
+.cat-pick b{flex:1;font-weight:600}
+.cat-pick i{font-style:normal;color:var(--tint,var(--accent));font-weight:600;font-size:.9rem}
+#txCats{margin-top:8px}
+#txNote{width:100%;resize:none;font:inherit;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface);color:var(--ink);box-sizing:border-box}
+.tx-note{color:var(--ink)}
 .sort-btn{border:0;background:none;color:var(--tint,var(--accent));font:inherit;font-size:.9rem;font-weight:600;padding:4px 2px;cursor:pointer;margin-left:auto}
 .sec-head .sort-btn{align-self:center}
 .sort-bar{display:flex;align-items:center;gap:8px;margin:-4px 4px 0;font-size:.8rem;color:var(--muted)}
@@ -2332,7 +2339,7 @@ let sortMode=null;
 let txView=false, txQ="", txAcc="", txLimit=150;
 function txFiltered(){
   const q=txQ.trim().toLowerCase();
-  return allTx().filter(t=>t&&t.date&&(!txAcc||t.acc===txAcc)&&(!q||`${displayName(t)} ${t.name||""} ${t.text||""} ${catOfC(t)} ${(t.amount/100).toFixed(2).replace(".",",")}`.toLowerCase().includes(q)))
+  return allTx().filter(t=>t&&t.date&&(!txAcc||t.acc===txAcc)&&(!q||`${displayName(t)} ${t.name||""} ${t.text||""} ${t.note||""} ${catOfC(t)} ${(t.amount/100).toFixed(2).replace(".",",")}`.toLowerCase().includes(q)))
     .sort((a,b)=>b.date.localeCompare(a.date)||(b.pending?1:0)-(a.pending?1:0));
 }
 function dayLabel(d){ const t=new Date(); t.setHours(0,0,0,0); const x=fromIso(d), n=Math.round((t-x)/864e5);
@@ -2722,7 +2729,7 @@ function txRow(t,showAcc){
   const c=catOfC(t), pos=t.amount>0, acc=showAcc&&t.acc&&fin.accounts[t.acc]?fin.accounts[t.acc].name:"";
   return `<li><button type="button" class="row${t.ex?" ex":""}" data-tx="${esc(t.id)}">
     ${txLogo(t,c)}
-    <span class="main"><b>${esc(displayName(t)||c)}${t.pending?`<span class="tag">vorgemerkt</span>`:""}</b><small>${esc(c)}${acc?` · ${esc(acc)}`:""}</small></span>
+    <span class="main"><b>${esc(displayName(t)||c)}${t.pending?`<span class="tag">vorgemerkt</span>`:""}</b><small>${t.note?`<span class="tx-note">${esc(t.note)}</span> · `:""}${esc(c)}${acc?` · ${esc(acc)}`:""}</small></span>
     <span class="amt${pos?" plus":" minus"}">${pos?"+":""}${money(t.amount)}</span></button></li>`;
 }
 function adjSheet(cat,id){
@@ -2829,7 +2836,8 @@ document.addEventListener("click",e=>{
   const tx=t.closest("[data-tx]"); if(tx){ const back=sheetCtx&&sheetCtx.type==="plancat"&&!$("#sheetModal").hidden?sheetCtx.cat:null; txSheet(tx.dataset.tx);
     if(back&&!$("#sheetModal").hidden&&sheetCtx&&sheetCtx.type!=="plancat") $("#sheet").insertAdjacentHTML("afterbegin",`<button type="button" class="pc-back" data-plancat="${esc(back)}">‹ ${esc(back)}</button>`);
     return; }
-  const pc=t.closest("[data-pcat]"); if(pc&&sheetCtx&&sheetCtx.type==="tx"){ sheetCtx.cat=pc.dataset.pcat; $("#txCats").innerHTML=catChips(sheetCtx.cat); return; }
+  const pc=t.closest("[data-pcat]"); if(pc&&sheetCtx&&sheetCtx.type==="tx"){ sheetCtx.cat=pc.dataset.pcat; $("#txCats").innerHTML=catChips(sheetCtx.cat); const cp=$("[data-catpick]"); if(cp){ cp.innerHTML=catPickInner(sheetCtx.cat); $("#txCats").hidden=true; } if(window.OursHaptic) OursHaptic(); return; }
+  if(t.closest("[data-catpick]")&&sheetCtx&&sheetCtx.type==="tx"){ const ch=$("#txCats"); ch.hidden=!ch.hidden; t.closest("[data-catpick]").querySelector("i").textContent=ch.hidden?"Ändern ›":"Fertig"; return; }
   if(t.closest("#txSave")&&sheetCtx&&sheetCtx.type==="tx"){ const back=t.closest("#sheet").querySelector(".pc-back"); saveTx(); budgetPush(); if(back) planCatSheet(back.dataset.plancat); return; }
   const bu=t.closest("[data-bud]"); if(bu) return budSheet(bu.dataset.bud);
   if(t.closest("[data-budnewcat]")) return budSheet(null,true);
@@ -2867,13 +2875,15 @@ function txSheet(id){
     :keepOn?`<div class="pp-note"><span>Wird mitgezählt, obwohl es nach einer doppelten PayPal-Buchung aussieht.</span><button type="button" class="pp-keep" data-ppunkeep="${esc(id)}">Wieder nicht doppelt zählen</button></div>`:"";
   openSheet(`${ppNote}<h3>${esc(dn)}</h3><span class="big-amt${t.amount>0?" plus":""}">${t.amount>0?"+":""}${money(t.amount)}</span>
     <span class="note">${fromIso(t.date).toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}${acc?` · ${esc(acc.name)}`:""}</span>
-    <div class="field"><span class="flabel">Kategorie</span><div class="chips" id="txCats">${catChips(c)}</div></div>
+    <div class="field"><span class="flabel">Notiz</span><textarea id="txNote" rows="2" maxlength="200" placeholder="Was war das? z.B. Geschenk für Mama">${esc(t.note||"")}</textarea></div>
+    <div class="field"><span class="flabel">Kategorie</span><button type="button" class="cat-pick" data-catpick>${catPickInner(c)}</button><div class="chips" id="txCats" hidden>${catChips(c)}</div></div>
     <div class="field"><span class="flabel">Name</span><input type="text" id="txName" maxlength="40" value="${esc(dn)}"></div>
     <label class="chk"><input type="checkbox" id="txRemember" checked> Für alle ${same>1?`${same} Umsätze`:"Umsätze"} von „${esc(dn)}“ merken</label>
     <label class="chk"><input type="checkbox" id="txEx"${t.ex?" checked":""}> Nicht mitzählen (z.B. Umbuchung zwischen eigenen Konten)</label>
     <div class="orig"><span class="flabel">Original-Abbuchung</span><div class="kv"><span>Empfänger</span><b>${esc(t.name||"–")}</b><span>Verwendungszweck</span><b>${esc(t.text||"–")}</b><span>Betrag</span><b>${money(t.amount)}</b><span>Datum</span><b>${fromIso(t.date).toLocaleDateString("de-DE")}</b></div></div>
     <div class="sheet-actions"><span></span><div class="right"><button class="ghost" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="txSave">Speichern</button></div></div>`);
 }
+const catPickInner=c=>`<span class="dot" style="background:${catColor(c)}"></span><b>${esc(c)}</b><i>Ändern ›</i>`;
 const catChips=cur=>catList().map(c=>`<button type="button" class="chip" data-pcat="${esc(c)}" aria-pressed="${cur===c}"><span class="dot" style="background:${catColor(c)}"></span>${esc(c)}</button>`).join("");
 // Kategorie (und Name) für einen Händler merken
 function rememberMerchant(k,cat,name){
@@ -2882,7 +2892,9 @@ function rememberMerchant(k,cat,name){
   if(cat){ const upd={}; Object.entries(fin.tx).forEach(([tid,x])=>{ if(x&&merchKey(x)===k&&x.catSrc!=="me"&&x.cat){ x.cat=null; upd[tid+"/cat"]=null; upd[tid+"/catSrc"]=null; } }); if(Object.keys(upd).length) finRef("tx").update(upd).catch(showErr); }
 }
 function saveTx(){
-  const id=sheetCtx.id, t=fin.tx[id]; if(!t) return closeSheet(); const cat=sheetCtx.cat, ex=$("#txEx").checked, remember=$("#txRemember").checked, name=($("#txName").value||"").trim().slice(0,40);
+  const id=sheetCtx.id, t=fin.tx[id]; if(!t) return closeSheet();
+  const nt=$("#txNote"), note=nt?(nt.value||"").trim().slice(0,200):(t.note||""); if(note!==(t.note||"")){ t.note=note||null; finRef("tx/"+id+"/note").set(note||null).catch(showErr); resetCalc(); }
+  const cat=sheetCtx.cat, ex=$("#txEx").checked, remember=$("#txRemember").checked, name=($("#txName").value||"").trim().slice(0,40);
   // doppelte PayPal-Buchung: „Umbuchung“ nicht als Regel für den Händler merken (sonst fiele auch der PayPal-Einkauf weg)
   if(ppPairs().has(id)){
     if(cat==="Umbuchung"){ if(ex!==!!t.ex){ t.ex=ex||null; finRef("tx/"+id+"/ex").set(ex||null).catch(showErr); } if(name&&name!==sheetCtx.name) rememberMerchant(sheetCtx.key,null,name); closeSheet(); render(); return; }
