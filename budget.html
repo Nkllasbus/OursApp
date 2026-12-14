@@ -2499,8 +2499,8 @@ function renderPlan(){
   const cats=[...new Set([...Object.keys(B),...Object.keys(ps.byCat)])].filter(c=>!INCOME_CATS.has(c)&&!NO_SPEND.has(c));
   cats.sort((a,b)=>(B[b]?1:0)-(B[a]?1:0)||(ps.byCat[b]||0)-(ps.byCat[a]||0));
   if(!planned&&!past) h+=`<div class="sec plan-intro"><p>Teil dein Gehalt auf: Leg für jede Kategorie fest, wie viel du bis zum nächsten Gehalt ausgeben willst. Jede Abbuchung wird automatisch abgezogen, und du bekommst eine Mitteilung, wenn ein Budget fast aufgebraucht ist.</p>
-    <button class="btn primary" type="button" data-plansug>✨ Vorschlag aus deinen Ausgaben</button></div>`;
-  h+=`<div class="sec-head"><h2>Kategorien</h2>${past?"":`<span class="sec-btns">${planned?`<button class="pill" type="button" data-plansug>Vorschlag</button>`:""}<button class="pill" type="button" data-bud="">+ Budget</button></span>`}</div>
+    <button class="btn primary" type="button" data-bud="">+ Erstes Budget festlegen</button></div>`;
+  h+=`<div class="sec-head"><h2>Kategorien</h2>${past?"":`<span class="sec-btns"><button class="pill" type="button" data-bud="">+ Budget</button></span>`}</div>
     <div class="sec">${cats.map(c=>planRow(c,B[c]||0,ps.byCat[c]||0,si,past)).join("")||`<div class="empty">Noch keine Ausgaben in diesem Zeitraum.</div>`}</div>`;
   if(!past) h+=`<div class="plan-add"><button class="add" type="button" data-budnewcat>+ Eigene Kategorie</button></div>
     <p class="note">Bei 80 % und bei 100 % eines Budgets bekommst du eine Mitteilung (Einstellungen → Budget-Mitteilungen).</p>`;
@@ -2511,6 +2511,8 @@ function renderPlan(){
   h+=`<div class="sec-head"><h2>Rückblick (12 Monate)</h2></div><div class="yr">${rows.map(r=>{ const d=fromIso(r.s.start), warn=r.n>0&&r.ok<r.n;
     return `<button type="button" class="yr-row${r.b===back?" on":""}" data-pback="${r.b}"><span class="yr-m">${MONTHS[d.getMonth()].slice(0,3)} ${String(d.getFullYear()).slice(2)}</span><span class="yr-bar"><i style="width:${Math.max(3,r.spent/mx*100)}%;background:${warn?"#c98b4e":"var(--accent)"}"></i></span><span class="yr-v num">${money(r.spent)}</span><b class="yr-ok" style="color:${r.b===0||!r.n?"var(--muted)":warn?"#c98b4e":"var(--plus)"}">${r.b===0?"läuft":!r.n?"–":`${r.ok}/${r.n}`}</b></button>`; }).join("")}</div>
     <p class="note">Balken = Ausgaben im Monat · Zahl = geschaffte Budgets. Antippen zeigt den Monat.</p>`;
+  const lastSync=Math.max(0,...Object.values(fin.accounts||{}).map(a=>a&&a.src==="eb"&&a.syncAt||0));
+  if(lastSync) h+=`<p class="last-upd">Zuletzt aktualisiert: ${esc(updLabel(lastSync))}${lastNew!=null?` · ${lastNew} ${lastNew===1?"neuer Umsatz":"neue Umsätze"}`:""}</p>`;
   return h;
 }
 function periodSheet(){
@@ -2520,16 +2522,6 @@ function periodSheet(){
     <div class="field"><span class="flabel">Monat beginnt am</span><div class="pd-row"><select data-periodday aria-label="Monat beginnt am">${Array.from({length:28},(_,i)=>`<option value="${i+1}"${pd===i+1?" selected":""}>${i+1}.</option>`).join("")}</select><span>${pd===1?"ganzer Kalendermonat":`bis zum ${pd-1}. des nächsten Monats`}</span></div></div>
     <p class="note">Tipp: Kommt dein Gehalt z. B. am 25., lass den Monat am 25. beginnen – dann teilst du jedes Gehalt bis zum nächsten ein.</p>
     <div class="sheet-actions"><span></span><div class="right"><button class="btn primary" type="button" data-close>Fertig</button></div></div>`);
-}
-function planSugSheet(){
-  const si=salaryInfo(0), avg=avgSpend();
-  const list=Object.entries(avg).filter(([c,v])=>v>=500&&!INCOME_CATS.has(c)&&!NO_SPEND.has(c)).map(([c,v])=>[c,Math.ceil(v/1000)*1000]).sort((a,b)=>b[1]-a[1]);
-  sheetCtx={type:"plansug",list}; const sum=list.reduce((a,[,v])=>a+v,0), tot=incomeInfo(si).total;
-  openSheet(`<h3>Vorschlag</h3><p class="note">Aus deinen Ausgaben der letzten 3 Monate, aufgerundet. Du kannst danach jedes Budget einzeln ändern.</p>
-    ${list.length?`<ul class="sug-list">${list.map(([c,v])=>`<li><span class="cat-name"><span class="dot" style="background:${catColor(c)}"></span>${esc(c)}</span><b class="num">${money(v)}</b></li>`).join("")}</ul>
-    <p class="note">Zusammen <b>${money(sum)}</b>${tot?` von ${money(tot)} zum Einteilen · ${sum<=tot?`${money(tot-sum)} bleiben frei, z. B. zum Sparen`:`${money(sum-tot)} mehr als du zur Verfügung hast`}`:""}.</p>`
-      :`<div class="empty">Noch zu wenige Umsätze für einen Vorschlag. Leg die Budgets einfach selbst fest.</div>`}
-    <div class="sheet-actions"><span></span><div class="right"><button class="ghost" type="button" data-close>Abbrechen</button>${list.length?`<button class="btn primary" type="button" id="planSugOk">Übernehmen</button>`:""}</div></div>`);
 }
 function planSalSheet(){
   const si=salaryInfo(0); sheetCtx={type:"plansal"};
@@ -2659,7 +2651,6 @@ document.addEventListener("click",e=>{
   if(t.closest("#txSave")&&sheetCtx&&sheetCtx.type==="tx"){ const back=t.closest("#sheet").querySelector(".pc-back"); saveTx(); budgetPush(); if(back) planCatSheet(back.dataset.plancat); return; }
   const bu=t.closest("[data-bud]"); if(bu) return budSheet(bu.dataset.bud);
   if(t.closest("[data-budnewcat]")) return budSheet(null,true);
-  if(t.closest("[data-plansug]")) return planSugSheet();
   if(t.closest("[data-plansal]")) return planSalSheet();
   const ic=t.closest("[data-inc]"); if(ic) return incSheet(ic.dataset.inc);
   const isg=t.closest("[data-incsug]"); if(isg&&sheetCtx&&sheetCtx.type==="inc"){ const g=sheetCtx.sug[+isg.dataset.incsug]; if(!g||g.added||g.inSalary) return;
@@ -2670,7 +2661,6 @@ document.addEventListener("click",e=>{
     const id=sheetCtx.id||("i"+Date.now().toString(36)), v={n:n||"Einnahme",a,m:sheetCtx.m,p:sheetCtx.m?null:salaryInfo(0).start};
     fin.meta=fin.meta||{}; fin.meta.extraInc={...(fin.meta.extraInc||{}),[id]:v}; finRef("meta/extraInc/"+id).set(v).catch(showErr); closeSheet(); render(); return; }
   if(t.closest("#incDel")&&sheetCtx&&sheetCtx.type==="inc"){ const id=sheetCtx.id; if(fin.meta&&fin.meta.extraInc){ fin.meta.extraInc={...fin.meta.extraInc}; delete fin.meta.extraInc[id]; } finRef("meta/extraInc/"+id).remove().catch(showErr); closeSheet(); render(); return; }
-  if(t.closest("#planSugOk")&&sheetCtx&&sheetCtx.type==="plansug"){ const upd={}; fin.budgets={...(fin.budgets||{})}; sheetCtx.list.forEach(([c,v])=>{ fin.budgets[c]=v; upd[fbKey(c)]=v; }); finRef("budgets").update(upd).catch(showErr); closeSheet(); render(); budgetPush(); say("Budgets übernommen."); return; }
   if(t.closest("#salSave")){ const v=parseMoney($("#salAmt").value); fin.meta=fin.meta||{}; fin.meta.salaryAmt=v||null; finRef("meta/salaryAmt").set(v||null).catch(showErr); closeSheet(); render(); return; }
   if(t.closest("#salAuto")){ fin.meta=fin.meta||{}; fin.meta.salaryAmt=null; finRef("meta/salaryAmt").remove().catch(showErr); closeSheet(); render(); return; }
   if(t.closest("[data-bnew]")&&sheetCtx&&sheetCtx.type==="bud"){ sheetCtx.newCat=true; sheetCtx.cat=null; document.querySelectorAll("[data-bcat]").forEach(x=>x.setAttribute("aria-pressed","false")); t.closest("[data-bnew]").setAttribute("aria-pressed","true"); const ni=$("#budNewCat"); ni.hidden=false; ni.focus(); return; }
@@ -2824,6 +2814,7 @@ async function syncAll(manual){
   if(!r||r.skipped) return;
   render();
   if((manual||r.nNew)&&!r.limited&&!(r.errs&&r.errs.length)){ lastNew=r.nNew||0; render(); }
+  if(r.nNew) budgetPush();
   if(r.limited&&manual) say("Die Bank erlaubt gerade keine weiteren Abrufe. Ours versucht es in 15 Minuten automatisch wieder.",9000);
   else if(r.errs&&r.errs.length&&manual) say(r.errs[0],9000);
   return r;
@@ -2834,10 +2825,10 @@ setInterval(()=>{ if(!document.hidden&&finLoaded) syncAll(false); },60e3);
 (()=>{ const sc=$("#list"), ptr=document.createElement("div"); ptr.className="ptr"; ptr.setAttribute("aria-hidden","true");
   ptr.innerHTML=`<span class="pi"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><small></small>`;
   sc.parentNode.insertBefore(ptr,sc); const MAX=120, GO=70, txt=ptr.querySelector("small"), ic=ptr.querySelector("svg"); let y0=null, d=0, armed=false, busy=false;
-  const label=()=>{ txt.textContent=busy?"Konten werden aktualisiert …":armed?"Loslassen zum Aktualisieren":"Nach unten ziehen, um Konten zu aktualisieren"; };
+  const label=()=>{ const w=tab==="budgets"?"Umsätze":"Konten"; txt.textContent=busy?`${w} werden aktualisiert …`:armed?"Loslassen zum Aktualisieren":`Nach unten ziehen, um ${w} zu aktualisieren`; };
   const show=v=>{ const off=Math.min(v,MAX)*.75; ptr.style.opacity=Math.min(1,v/40); ptr.style.transform=`translateY(${Math.min(0,off-60)}px)`; if(!busy) ic.style.transform=`rotate(${v*3}deg)`; sc.style.transform=v?`translateY(${off}px)`:""; };
   const reset=()=>{ sc.style.transition=ptr.style.transition="transform .3s,opacity .3s"; show(0); setTimeout(()=>{ sc.style.transition=ptr.style.transition=""; },320); };
-  sc.addEventListener("touchstart",e=>{ if(busy||sc.scrollTop>0||tab!=="overview"||!Object.keys(fin.eb||{}).length) return; y0=e.touches[0].clientY; d=0; armed=false; label(); },{passive:true});
+  sc.addEventListener("touchstart",e=>{ if(busy||sc.scrollTop>0||(tab!=="overview"&&tab!=="budgets")||!Object.keys(fin.eb||{}).length) return; y0=e.touches[0].clientY; d=0; armed=false; label(); },{passive:true});
   sc.addEventListener("touchmove",e=>{ if(y0==null) return; const dy=e.touches[0].clientY-y0; if(dy<=0||sc.scrollTop>0){ if(d){ d=0; show(0); } return; }
     e.preventDefault(); d=dy*.55; show(d); if(!armed&&d>=GO){ armed=true; label(); if(window.OursHaptic) OursHaptic(); } else if(armed&&d<GO){ armed=false; label(); } },{passive:false});
   sc.addEventListener("touchend",async()=>{ if(y0==null) return; y0=null;
