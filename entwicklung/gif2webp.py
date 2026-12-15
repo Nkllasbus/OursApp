@@ -48,6 +48,22 @@ def cut(c):
         x, y = q.popleft()
         for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
             if 0 <= nx < w and 0 <= ny < h and not bg[ny * w + nx] and light(nx, ny): bg[ny * w + nx] = 1; q.append((nx, ny))
+    # eingeschlossene weiße Flächen (z. B. innerhalb eines Geräterahmens): größere, fast reinweiße Bereiche ebenfalls weg
+    white = lambda x, y: (lambda r, g, b, a: min(r, g, b) >= 234 and max(r, g, b) - min(r, g, b) < 16)(*p[x, y])
+    seenw = bytearray(w * h)
+    for sy in range(h):
+        for sx in range(w):
+            i0 = sy * w + sx
+            if bg[i0] or seenw[i0] or not white(sx, sy): continue
+            comp = [i0]; seenw[i0] = 1; q3 = deque([(sx, sy)])
+            while q3:
+                x, y = q3.popleft()
+                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if 0 <= nx < w and 0 <= ny < h:
+                        j = ny * w + nx
+                        if not bg[j] and not seenw[j] and white(nx, ny): seenw[j] = 1; comp.append(j); q3.append((nx, ny))
+            if len(comp) >= max(150, w * h // 2500):
+                for j in comp: bg[j] = 1
     # kleine freistehende Inseln (Rauschen) ebenfalls zum Hintergrund
     seen = bytearray(w * h)
     for sy in range(h):
