@@ -815,6 +815,10 @@ html,body{height:100%}
   document.addEventListener("change",e=>{ const t=e.target; if(t&&t!==(hl&&hl.firstChild)&&(t.type==="checkbox"||t.type==="radio")) haptic(); },true);
   document.addEventListener("click",e=>{ if(busy) return; const el=e.target.closest('[role=checkbox],[role=tab],button[aria-pressed],[aria-checked],.ck'); if(el&&!el.closest("label")&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) haptic(); },true);
 })();
+/* ---------- Eigenständige App (z. B. Finanzen als eigene Webseite): window.OURS_STANDALONE={name} ---------- */
+(function(){ if(!window.OURS_STANDALONE) return; document.documentElement.classList.add("ours-sa");
+  const st=document.createElement("style"); st.textContent=`html.ours-sa :is(.pg-center,#pgBtn,#pgMenu,#newMenu){display:none!important}`;
+  (document.head||document.documentElement).appendChild(st); })();
 /* ---------- Aussehen je Seite: Dunkelmodus und eigene Akzentfarbe ----------
    localStorage "ours.look.<seite>" = {dark, tint}; synchronisiert über users/<uid>/settings/look/<seite>. */
 (function(){
@@ -1344,13 +1348,13 @@ window.OursPush=(function(){
   const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>';
 
   // Versionsprüfung: Hat der Browser eine alte Seite aus dem Zwischenspeicher geholt, einmal neu laden
-  const APP_VERSION="2026-12-15-001145";
+  const APP_VERSION="2026-12-15-152057";
   function checkVersion(){
     try{ fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{
       if(!v || !v.v || v.v===APP_VERSION) return;
       const k="ours.reload."+v.v; try{ if(sessionStorage.getItem(k)) return; sessionStorage.setItem(k,"1"); }catch(e){}
-      (async()=>{ try{ if(window.caches){ const c=await caches.open("ours-v14"), here=location.pathname.split("/").pop()||"index.html";
-          await Promise.all(["home.html","rezepte.html","haushalt.html","budget.html","gym.html","kalender.html","reise.html","feed.html"].map(f=>
+      (async()=>{ try{ if(window.caches){ const c=await caches.open(window.OURS_STANDALONE?"fin-v1":"ours-v14"), here=location.pathname.split("/").pop()||"index.html";
+          await Promise.all((window.OURS_STANDALONE?["budget.html"]:["home.html","rezepte.html","haushalt.html","budget.html","gym.html","kalender.html","reise.html","feed.html"]).map(f=>
             fetch(f+"?v="+v.v,{cache:"no-store"}).then(r=>{ if(r.ok) return c.put(new URL(f,location.href).href,r); }).catch(()=>{}))); } }catch(e){}
         location.reload(); })();
     }).catch(()=>{}); }catch(e){}
@@ -1399,7 +1403,7 @@ window.OursPush=(function(){
       const ptab=(it,on)=>`<button type="button" class="ours-tab" data-ptab="${it.id}"${on?' aria-current="page"':""}>${(TAB_IC[it.ic]||TAB_IC.all)(on)}<span>${esc(it.label)}</span></button>`;
       const pgCenter=`<button type="button" class="ours-tab ours-plus pg-center" id="pgBtn" data-tab="all" aria-haspopup="true" aria-expanded="false" aria-controls="pgMenu" aria-label="Seiten"><span class="plus-c" aria-hidden="true">${TAB_IC.all(true)}</span></button>`;
       if(PT){ const cu=PT.current||PT.items[0].id, its=PT.items.slice(0,4);
-        document.body.insertAdjacentHTML("beforeend",`<nav class="ours-tabs page-tabs" id="oursTabs" aria-label="Navigation">${its.slice(0,2).map(it=>ptab(it,it.id===cu)).join("")}${pgCenter}${its.slice(2).map(it=>ptab(it,it.id===cu)).join("")}</nav>`); }
+        document.body.insertAdjacentHTML("beforeend",`<nav class="ours-tabs page-tabs" id="oursTabs" aria-label="Navigation">${its.slice(0,2).map(it=>ptab(it,it.id===cu)).join("")}${window.OURS_STANDALONE?pgCenter.replace('id="pgBtn"','id="pgBtn" hidden'):pgCenter}${its.slice(2).map(it=>ptab(it,it.id===cu)).join("")}</nav>`); }
       else document.body.insertAdjacentHTML("beforeend",`<nav class="ours-tabs" id="oursTabs" aria-label="Navigation">
           <a href="home.html" class="ours-tab" data-tab="home"${cur("home")}>${TAB_IC.home(tabOn==="home")}<span>Home</span></a>
           <a href="feed.html" class="ours-tab" data-tab="feed"${cur("feed")}>${TAB_IC.feed(tabOn==="feed")}<span>Feed</span></a>
@@ -1595,7 +1599,7 @@ window.OursPush=(function(){
           ${(window.Auth.pageSettings||[]).length||KC_KEY[type]?row("ppPageSet",IC.gear,"#8e8e93","Weitere Einstellungen"):""}
         </div>
         <p class="auth-sec">Allgemein</p>
-        <div class="st-grp">${row("ppFr",IC.heart,"#d04d66","Freunde")}${row("ppSet",IC.gear,"#8e8e93","Einstellungen")}</div>
+        <div class="st-grp">${window.OURS_STANDALONE?"":row("ppFr",IC.heart,"#d04d66","Freunde")}${row("ppSet",IC.gear,"#8e8e93","Einstellungen")}</div>
         <div class="st-grp"><button type="button" class="st-row st-out" id="ppOut">Abmelden</button></div>`,true);
       { const hd=screen.querySelector(".auth-head"); if(hd&&!hd.querySelector(".auth-done")){ hd.insertAdjacentHTML("beforeend",'<button type="button" class="auth-done" id="ppDone">Fertig</button>'); hd.querySelector("#ppDone").onclick=hide; } }
       $a("#ppMe").onclick=()=>window.Auth.profileHandler?(hide(),window.Auth.profileHandler(user.uid)):profileView();
@@ -1605,7 +1609,7 @@ window.OursPush=(function(){
       const ow=$a("#ppOwn"); ow.oninput=ow.onchange=()=>{ const v=ow.value.toLowerCase(); OursLook.set({tint:v}); ow.previousElementSibling.style.background=v; mark(v); };
       const pe=$a("#ppPeople"); if(pe) pe.onclick=()=>peopleView();
       const ps=$a("#ppPageSet"); if(ps) ps.onclick=()=>settingsView();
-      $a("#ppFr").onclick=()=>friendsView();
+      if($a("#ppFr")) $a("#ppFr").onclick=()=>friendsView();
       $a("#ppSet").onclick=()=>settingsView();
       $a("#ppOut").onclick=()=>auth.signOut();
     }
