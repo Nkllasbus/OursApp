@@ -838,6 +838,8 @@ const kLegs=id=>!!(KM[id]&&KM[id][3]);
 const kName=id=>(KM[id]||[0,id])[1];
 const kCnt=F=>({30:4,45:5,60:6,90:7})[F.dur]||5;
 const kMain=P=>P.tage.flat().filter(e=>!e.akt).length;
+// Wochenumfang: höchstens so viele Sätze pro Muskelgruppe (das Mannschaftstraining belastet zusätzlich)
+const kCap=F=>F.niv==="Fortgeschritten"&&F.alt==="ab 18"?14:10;
 // Feste Regeln (Verletzungsschutz) prüft der Code. Wünsche wie „offene Tage zuerst“ sind nur Empfehlungen (Feld tipp).
 // Prüfung: liefert Verstöße. fix=true streicht betroffene Einheiten und Übungen.
 function kCheck(P,F,fix){
@@ -859,6 +861,11 @@ function kCheck(P,F,fix){
   }
   if(fix)P.tage[i]=P.tage[i].filter(e=>e.uebungen.length>=2);
  });
+ const cap=kCap(F),vol={},over={};
+ P.tage.forEach(t=>t.forEach(e=>{if(e.akt)return;const keep=[];e.uebungen.forEach(x=>{const g=(KM[x.id]||[])[2],s=Math.max(1,parseInt(x.s)||3),lim=g==="Bauch"?Math.min(10,cap):cap;
+  if(g&&(vol[g]||0)+s>lim){over[g]=lim;if(!fix)keep.push(x)}else{if(g)vol[g]=(vol[g]||0)+s;keep.push(x)}});if(fix)e.uebungen=keep}));
+ Object.entries(over).forEach(([g,l])=>bad.push(`${g}: höchstens ${l} Sätze pro Woche (zu viel Umfang).`));
+ if(fix)P.tage=P.tage.map(t=>t.filter(e=>e.akt||e.uebungen.length>=2));
  let n=kMain(P);const drop=i=>{P.tage[i]=P.tage[i].filter(e=>e.akt);n--};
  if(n>F.n){bad.push(`Höchstens ${F.n} normale Einheiten pro Woche.`);if(fix)for(let i=6;i>=0&&n>F.n;i--)if(P.tage[i].some(e=>!e.akt)&&F.fest[i]==="Training")drop(i);if(fix)for(let i=6;i>=0&&n>F.n;i--)if(P.tage[i].some(e=>!e.akt))drop(i)}
  if(!P.tage.some((t,i)=>!t.length&&!["Training","Spiel"].includes(F.fest[i]))&&F.fest.filter(v=>!["Training","Spiel"].includes(v)).length>1)bad.push("Mindestens ein Tag pro Woche muss ganz frei sein.");
@@ -921,6 +928,7 @@ FESTE REGELN (Verletzungsschutz, nie brechen)
 - Beinlastige Übungen (B) in normalen Einheiten nicht an den zwei Tagen vor dem ${S.sp}, nicht am Tag nach dem ${S.sp} und nie an zwei Tagen hintereinander (auch So und Mo).
 - ${F.n} normale Einheiten pro Woche (weniger nur, wenn die festen Regeln es verlangen), höchstens eine normale Einheit pro Tag.
 - ${F.akt==="ja"?`Aktivierung: an jedem Tag mit ${S.tr} zusätzlich eine kurze Einheit davor mit "akt": true (Name z. B. "Aktivierung", 3 bis 5 Übungen nur aus: ${KAKT.filter(x=>kPool(F).includes(x)).join(", ")}; je 2 lockere Sätze). Sie zählt nicht zu den normalen Einheiten.`:`Keine Aktivierungen: bei allen Einheiten "akt": false.`}
+- Wochenumfang: pro Muskelgruppe (Spalte Muskelgruppe) zusammen höchstens ${kCap(F)} Sätze pro Woche, Bauch höchstens ${Math.min(10,kCap(F))}. Das ${S.tr} belastet zusätzlich. Lieber kürzere Einheiten als zu viele Sätze; Muskelgruppen über die Woche verteilen statt mehrfach Oberkörper.
 - Bei Schmerzen oder Verletzung: keine Diagnose, betroffene Stelle nicht belasten, in "hinweis" zu Pause und ärztlicher Abklärung raten.
 
 WÜNSCHE UND EMPFEHLUNGEN
