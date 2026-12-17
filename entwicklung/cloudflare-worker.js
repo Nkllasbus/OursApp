@@ -880,7 +880,8 @@ function kLocal(sp,F){
  const ok=i=>!["Spiel","Frei"].includes(F.fest[i])&&kTo(F,i)!==1,open=[0,1,2,3,4,5,6].filter(i=>ok(i)&&F.fest[i]===""),club=[0,1,2,3,4,5,6].filter(i=>ok(i)&&F.fest[i]==="Training");
  const dist=(a,b)=>Math.min(Math.abs(a-b),7-Math.abs(a-b)),pick=[];
  const take=list=>{let best=null,bd=-1;for(const i of list){if(pick.includes(i))continue;const d=pick.length?Math.min(...pick.map(p=>dist(p,i))):9-i/10;if(d>bd){bd=d;best=i}}if(best!=null)pick.push(best);return best!=null};
- while(pick.length<F.n&&(take(open)||take(club)));
+ const multi=F.fest.filter(v=>v==="Spiel").length>1;
+ while(pick.length<F.n&&(take(open)||(!multi&&take(club))));
  // mindestens ein ganz freier Tag
  const freeDay=()=>[0,1,2,3,4,5,6].some(i=>!pick.includes(i)&&!["Training","Spiel"].includes(F.fest[i]));
  if(!freeDay()&&F.fest.some(v=>!["Training","Spiel"].includes(v))){const o=pick.filter(i=>F.fest[i]!=="Training"),c=club.filter(i=>!pick.includes(i));if(o.length){pick.splice(pick.indexOf(o[o.length-1]),1);if(c.length)pick.push(c[0]);else if(!pick.length)pick.push(o[o.length-1])}}
