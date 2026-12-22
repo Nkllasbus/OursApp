@@ -134,6 +134,13 @@
           ".write": "auth != null && auth.uid === $uid && root.child('groups').child($gid).child('members').child(auth.uid).exists()"
         }
       }
+    },
+    "widget": {
+      "$k": {
+        ".read": "$k.length >= 32",
+        ".write": "auth != null && $k.length >= 32 && (!data.exists() || data.child('u').val() === auth.uid)",
+        ".validate": "!newData.exists() || newData.child('u').val() === auth.uid"
+      }
     }
   }
 }
